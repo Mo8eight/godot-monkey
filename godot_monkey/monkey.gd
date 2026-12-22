@@ -33,6 +33,7 @@ func _ready() -> void:
 		return
 	cfg = JSON.parse_string(f.get_as_text())
 	var s := int(cfg["seed"])
+	print("MONKEY_USERDIR %s" % OS.get_user_data_dir())
 	seed(s)  # the game's global RNG
 	rng.seed = s ^ 0x6d6f6e6b
 	emulate_mouse = ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)

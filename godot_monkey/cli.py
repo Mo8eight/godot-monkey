@@ -54,11 +54,39 @@ def patch_project_godot(text):
     return text.rstrip("\n") + "\n\n[autoload]\n\n" + entry + "\n"
 
 
+USER_DIR_PREFIX = "godot-monkey-"
+
+
+def isolate_user_dir(text, name):
+    """Point user:// at a throwaway folder, so random play cannot touch real saves."""
+    keys = ("config/use_custom_user_dir", "config/custom_user_dir_name")
+    lines = [x for x in text.splitlines() if not x.strip().startswith(keys)]
+    entry = ["config/use_custom_user_dir=true", 'config/custom_user_dir_name="%s"' % name]
+    for i, line in enumerate(lines):
+        if line.strip() == "[application]":
+            lines[i + 1:i + 1] = entry
+            return "\n".join(lines) + "\n"
+    return "\n".join(lines).rstrip("\n") + "\n\n[application]\n\n" + "\n".join(entry) + "\n"
+
+
+def remove_user_dir(lines):
+    """Delete the throwaway save folder the run reported. Only ever one of ours."""
+    for _t, text in lines:
+        if text.startswith("MONKEY_USERDIR "):
+            path = Path(text[len("MONKEY_USERDIR "):])
+            if path.name.startswith(USER_DIR_PREFIX) and path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+
+
 def make_copy(project, workdir, seed, args):
     dest = Path(workdir) / "project"
-    shutil.copytree(project, dest, symlinks=True, ignore=shutil.ignore_patterns(".git", "monkey-report"))
+    # Links are followed, so nothing in the copy can write through to the original.
+    shutil.copytree(project, dest, ignore_dangling_symlinks=True,
+                    ignore=shutil.ignore_patterns(".git", "monkey-report"))
     pg = dest / "project.godot"
-    pg.write_text(patch_project_godot(pg.read_text(encoding="utf-8")), encoding="utf-8")
+    text = isolate_user_dir(pg.read_text(encoding="utf-8"), Path(workdir).name)
+    pg.write_text(patch_project_godot(text), encoding="utf-8")
+    (dest / "override.cfg").unlink(missing_ok=True)
     inj = dest / AUTOLOAD_DIR
     inj.mkdir(exist_ok=True)
     shutil.copy(Path(__file__).with_name("monkey.gd"), inj / "monkey.gd")
@@ -342,6 +370,7 @@ def main(argv=None):
         started_at = time.monotonic()
         run, rc, killed = run_godot(godot, proj, args)
         played_s = time.monotonic() - started_at
+        remove_user_dir(run.lines)
         result = analyse(run, rc, killed, proj, args, args.window)
         raw_log = "\n".join("%7.2f %s" % (t, clean_text(x, proj)) for t, x in run.lines) + "\n"
     finally:

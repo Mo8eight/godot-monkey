@@ -4,13 +4,15 @@ You have a Godot 4 game and no tests. This tool plays it with random input and t
 
 It sends random taps, clicks, swipes, key presses, input-map actions and back requests. It also presses visible buttons. It reads the engine log and reports script errors, engine errors, crashes, hangs and (with a window) a screen that stops changing.
 
-Your project is never changed. The tool plays a temporary copy with one extra script added.
+Your project is never changed. The tool plays a temporary copy with one extra script added. That copy saves to a throwaway `user://` folder, so random presses cannot wipe your real save.
+
+It does run your game's real code. Web links, network calls, purchases and writes to fixed paths outside `user://` still happen, so use a test build or test keys.
 
 ## Install and first run
 
 You need Python 3.8 or newer and Godot 4 (tested with 4.8). Nothing else.
 
-1. Get this folder.
+1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
    `export GODOT=/path/to/godot`
    It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS.
@@ -38,7 +40,7 @@ playing for 20.0 s with seed 1 ...
 seed: 1
 script error: SCRIPT ERROR: Invalid call. Nonexistent function 'write_file' in base 'Nil'.
 hang: No frame for more than 5 seconds. The game was stopped.
-2 finding(s), 115 inputs, stuck 4.8 s. Report: monkey-report/report.md
+2 finding(s), 108 inputs, stuck 4.5 s. Report: monkey-report/report.md
 ```
 
 The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns.

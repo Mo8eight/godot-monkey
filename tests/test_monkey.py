@@ -144,3 +144,22 @@ class GodotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SaveSafetyTests(unittest.TestCase):
+    def test_user_dir_is_replaced(self):
+        text = '[application]\nconfig/name="x"\nconfig/use_custom_user_dir=false\nconfig/custom_user_dir_name="real"\n'
+        out = cli.isolate_user_dir(text, "godot-monkey-abc")
+        self.assertNotIn('"real"', out)
+        self.assertNotIn("use_custom_user_dir=false", out)
+        self.assertIn('config/custom_user_dir_name="godot-monkey-abc"', out)
+
+    def test_only_our_folder_is_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            ours = Path(d) / "godot-monkey-abc"
+            other = Path(d) / "My Game"
+            ours.mkdir()
+            other.mkdir()
+            cli.remove_user_dir([(0, "MONKEY_USERDIR %s" % ours), (0, "MONKEY_USERDIR %s" % other)])
+            self.assertFalse(ours.exists())
+            self.assertTrue(other.exists())
