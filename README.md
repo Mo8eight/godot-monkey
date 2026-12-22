@@ -4,9 +4,9 @@ You have a Godot 4 game and no tests. This tool presses random inputs for a set 
 
 It sends random taps, clicks, swipes, key presses, input-map actions and back requests. It also presses visible buttons. It reads the engine log and reports script errors, engine errors, crashes, hangs and (with a window) a screen that stops changing.
 
-Your project is never changed. The tool plays a temporary copy with one extra script added. That copy saves to a throwaway `user://` folder, so random presses cannot wipe your real save.
+The tool does not write to your project's files. It plays a temporary copy with one extra script added. That copy saves to a throwaway `user://` folder, so random presses cannot wipe a save kept in `user://`. If the folder is not the throwaway one, the run stops before any input. The copy and the folder are deleted at the end, also after Ctrl-C.
 
-It does run your game's real code. Web links, network calls, purchases and writes to fixed paths outside `user://` still happen, so use a test build or test keys.
+It does run your game's real code, and it is not a sandbox. Read [What it cannot protect](#what-it-cannot-protect) before you point it at your own game.
 
 ![Real output from the demo in this repository](docs/demo.svg)
 
@@ -57,12 +57,15 @@ The demo has two planted problems: a Save button that calls a method on null, an
 | `--seed N` | Plan the same inputs again. The seed is always printed. |
 | `--hang N` | Seconds without a frame that count as a hang. Default 5. |
 | `--stuck N` | Seconds without a screen change that count as stuck. Default 10. Window mode only. |
-| `--steps N` | Stop after N inputs instead of after a time. |
+| `--steps N` | Stop after N inputs, or after `--seconds` if that comes first. |
 | `--window` | Open a real window. Default is `--headless`. |
-| `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report`. |
+| `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report` in the folder you run it from. Inside your project, that adds a folder to it. An older report there is replaced. Files of the same names that are not a godot-monkey report are never overwritten: the tool stops instead. |
 | `--godot PATH` | Godot executable. |
+| `--keep` | Keep the temporary copy and print where it is. |
 
-Exit code: 0 clean, 1 problems found, 2 no full test (no Godot, no `project.godot`, game never started, or the game quit by itself early with no problems seen).
+`--help` lists the rest.
+
+Exit code: 0 clean, 1 problems found, 2 no full test (no Godot, no `project.godot`, the project could not be copied, `--out` holds other files, game never started, or the game quit by itself early with no problems seen), 130 stopped by Ctrl-C or `kill`.
 
 ## The random seed
 
@@ -78,7 +81,19 @@ The report shows the longest stretch with no visible progress. With a window thi
 python3 -m unittest discover -s tests -v
 ```
 
-The tests that start Godot are skipped if Godot is not found. They take about two minutes.
+The tests that start Godot are skipped if Godot is not found. All tests take about two minutes.
+
+## What it cannot protect
+
+- **Anything your game reaches outside `res://` and `user://`.** Web links, network calls, purchases, cloud saves, and files written or deleted by a full path (Documents, or the folder Godot is in) are real. Use a test build or test keys.
+- **Editor code.** If the project has no `.godot` folder, Godot imports the copy first. That runs your `@tool` scripts and enabled editor plugins, and Godot may write its own editor settings and cache.
+- **Programs your game starts.** One started with `OS.create_process` can keep running after the test. The tool says so if that program still holds the game's output.
+- **A forced kill.** `kill -9`, a crash of the tool or a power cut leaves the temporary copy, the save folder and maybe the game behind. All folder names start with `godot-monkey-`: look in your temp folder and, for saves, `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%APPDATA%` (Windows).
+- **Disk space.** The whole project is copied, and so is everything its links point to. Links that lead back to a folder above them are skipped. `.git` and `monkey-report` folders are left out.
+- **Settings in `override.cfg` or `project_settings_override`.** The copy ignores both, because they can move `user://` back to the real folder.
+- **C# games.** Not tried. The tool does not build C#, and .NET code that asks the system for a save folder gets the real one.
+
+If a folder could not be deleted, the tool prints its path.
 
 ## What it cannot do
 

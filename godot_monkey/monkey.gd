@@ -34,6 +34,11 @@ func _ready() -> void:
 	cfg = JSON.parse_string(f.get_as_text())
 	var s := int(cfg["seed"])
 	print("MONKEY_USERDIR %s" % OS.get_user_data_dir())
+	if OS.get_user_data_dir().get_file() != str(cfg["user_dir"]):
+		printerr("ERROR: godot-monkey: user:// is not the throwaway folder. Stopped before any input.")
+		finished = true
+		get_tree().quit(2)
+		return
 	seed(s)  # the game's global RNG
 	rng.seed = s ^ 0x6d6f6e6b
 	emulate_mouse = ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)

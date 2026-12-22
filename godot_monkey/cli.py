@@ -58,10 +58,14 @@ def patch_project_godot(text):
 USER_DIR_PREFIX = "godot-monkey-"
 
 
+# project_settings_override names a second settings file that could move user:// back.
+USER_DIR_KEYS = re.compile(
+    r'\s*"?(application/)?config/(use_custom_user_dir|custom_user_dir_name|project_settings_override)\b')
+
+
 def isolate_user_dir(text, name):
     """Point user:// at a throwaway folder, so random play cannot touch real saves."""
-    keys = ("config/use_custom_user_dir", "config/custom_user_dir_name")
-    lines = [x for x in text.splitlines() if not x.strip().startswith(keys)]
+    lines = [x for x in text.splitlines() if not USER_DIR_KEYS.match(x)]
     entry = ["config/use_custom_user_dir=true", 'config/custom_user_dir_name="%s"' % name]
     for i, line in enumerate(lines):
         if line.strip() == "[application]":
@@ -70,20 +74,54 @@ def isolate_user_dir(text, name):
     return "\n".join(lines).rstrip("\n") + "\n\n[application]\n\n" + "\n".join(entry) + "\n"
 
 
-def remove_user_dir(lines):
-    """Delete the throwaway save folder the run reported. Only ever one of ours."""
+def data_dir():
+    """The folder in which Godot creates custom user:// folders."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    xdg = os.environ.get("XDG_DATA_HOME", "")
+    return Path(xdg) if os.path.isabs(xdg) else Path.home() / ".local" / "share"
+
+
+def remove_user_dir(name, lines):
+    """Delete this run's throwaway save folder: the expected one and the one Godot reported.
+
+    Only a folder with exactly this run's random name is touched. Returns what is left."""
+    paths = {data_dir() / name}
     for _t, text in lines:
         if text.startswith("MONKEY_USERDIR "):
-            path = Path(text[len("MONKEY_USERDIR "):])
-            if path.name.startswith(USER_DIR_PREFIX) and path.is_dir():
-                shutil.rmtree(path, ignore_errors=True)
+            paths.add(Path(text[len("MONKEY_USERDIR "):]))
+    paths = [p for p in paths if p.name == name]
+    for path in paths:
+        shutil.rmtree(path, ignore_errors=True)
+    return [p for p in paths if p.exists()]
+
+
+def copy_dir(src, dest, above):
+    """Copy a folder as plain files. Links are followed, so the copy cannot write through them.
+
+    `above` holds the real paths of the folders we are inside, so a link back up is skipped.
+    File modes and locks are not copied: they would stop the copy from being deleted."""
+    above = above | {os.path.realpath(src)}
+    os.mkdir(dest)
+    for e in sorted(os.scandir(src), key=lambda e: e.name):
+        target = os.path.join(dest, e.name)
+        if e.name in (".git", "monkey-report"):
+            continue
+        if os.path.isdir(e.path):
+            if os.path.realpath(e.path) not in above:
+                copy_dir(e.path, target, above)
+        elif os.path.isfile(e.path):  # not dead links, pipes or sockets
+            shutil.copyfile(e.path, target)
+            if os.access(e.path, os.X_OK):
+                os.chmod(target, 0o755)
 
 
 def make_copy(project, workdir, seed, args):
     dest = Path(workdir) / "project"
-    # Links are followed, so nothing in the copy can write through to the original.
-    shutil.copytree(project, dest, ignore_dangling_symlinks=True,
-                    ignore=shutil.ignore_patterns(".git", "monkey-report"))
+    top = Path(project).resolve()
+    copy_dir(str(top), str(dest), {str(p) for p in top.parents} | {os.path.realpath(workdir)})
     pg = dest / "project.godot"
     text = isolate_user_dir(pg.read_text(encoding="utf-8"), Path(workdir).name)
     pg.write_text(patch_project_godot(text), encoding="utf-8")
@@ -97,6 +135,7 @@ def make_copy(project, workdir, seed, args):
         "interval_ms": args.interval,
         "start_delay_ms": 500,
         "max_steps": args.steps,
+        "user_dir": Path(workdir).name,
     }
     (inj / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     return dest
@@ -112,6 +151,7 @@ class Run:
         self.last_beat = None
         self.started = False
         self.ended = False
+        self.outlived = False  # a program the game started still holds its output
 
     def feed(self, stream):
         for raw in iter(stream.readline, ""):
@@ -137,25 +177,39 @@ def kill_group(proc):
         proc.kill()
 
 
-def launch(cmd, cwd):
-    kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "text": True,
+def launch(cmd, cwd, stdout=subprocess.PIPE):
+    kwargs = {"stdout": stdout, "stderr": subprocess.STDOUT, "encoding": "utf-8",
               "errors": "replace", "cwd": cwd, "bufsize": 1}
     if hasattr(os, "setsid"):
         kwargs["start_new_session"] = True
     return subprocess.Popen(cmd, **kwargs)
 
 
-def run_godot(godot, proj, args):
-    """Start the game, watch it, return (Run, returncode, reason_killed)."""
+def run_godot(godot, proj, args, run):
+    """Start the game, watch it, fill `run`, return (returncode, reason_killed)."""
     cmd = [godot]
     if not args.window:
         cmd.append("--headless")
     cmd += ["--path", str(proj)]
-    run = Run()
+    run.t0 = time.monotonic()
     proc = launch(cmd, str(proj))
-    t = threading.Thread(target=run.feed, args=(proc.stdout,), daemon=True)
-    t.start()
-    killed = None
+    try:
+        t = threading.Thread(target=run.feed, args=(proc.stdout,), daemon=True)
+        t.start()
+        killed = watch(proc, run, args)
+    finally:  # also on Ctrl-C: the game has its own session and would play on
+        if proc.poll() is None:
+            kill_group(proc)
+            proc.wait()
+    t.join(timeout=3)
+    run.outlived = t.is_alive()
+    if not run.outlived:  # closing while the thread still reads would block
+        proc.stdout.close()
+    return proc.returncode, killed
+
+
+def watch(proc, run, args):
+    """Wait for the game to end. Return None, or why it has to be stopped."""
     hard_limit = args.startup + args.seconds + args.hang + 10
     while proc.poll() is None:
         time.sleep(0.2)
@@ -166,35 +220,31 @@ def run_godot(godot, proj, args):
         # A script that fails to load never gets better, and Godot may still
         # exit 0. Give the game 3 s to print the rest, then stop.
         if fail_times and now - run.t0 - fail_times[0] > 3 and not ended:
-            killed = "script did not load"
-        elif not started and now - run.t0 > args.startup:
-            killed = "startup"
-        elif started and not ended and last is not None and now - last > args.hang:
-            killed = "hang"
-        elif ended and now - last > 10:
-            killed = "slow exit"
-        elif now - run.t0 > hard_limit:
-            killed = "time limit"
-        if killed:
-            kill_group(proc)
-            break
-    proc.wait()
-    t.join(timeout=3)
-    proc.stdout.close()
-    return run, proc.returncode, killed
+            return "script did not load"
+        if not started and now - run.t0 > args.startup:
+            return "startup"
+        if started and not ended and last is not None and now - last > args.hang:
+            return "hang"
+        if ended and now - last > 10:
+            return "slow exit"
+        if now - run.t0 > hard_limit:
+            return "time limit"
+    return None
 
 
 def import_project(godot, proj, timeout=180):
     """Build the .godot cache when the project has none (headless import)."""
     if (Path(proj) / ".godot").exists():
-        return ""
-    cmd = [godot, "--headless", "--import", "--path", str(proj)]
+        return
+    proc = launch([godot, "--headless", "--import", "--path", str(proj)], str(proj), subprocess.DEVNULL)
     try:
-        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                             errors="replace", timeout=timeout, cwd=str(proj)).stdout
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "import timed out"
-    return out
+        pass
+    finally:
+        if proc.poll() is None:
+            kill_group(proc)
+            proc.wait()
 
 
 def clean_text(text, proj):
@@ -290,6 +340,22 @@ def analyse(run, returncode, killed, proj, args, window):
     }
 
 
+def out_problem(outdir):
+    """Say why the report must not go there, or None. Only our own old report is overwritten."""
+    outdir = Path(outdir)
+    if outdir.exists() and not outdir.is_dir():
+        return "%s is not a folder" % outdir
+    there = [outdir / n for n in ("report.json", "report.md", "godot.log") if os.path.lexists(outdir / n)]
+    try:
+        ours = not there or json.loads(
+            (outdir / "report.json").read_text(encoding="utf-8"))["tool"].startswith("godot-monkey ")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        ours = False
+    if not ours or any(p.is_symlink() for p in there):
+        return "%s already exists and is not a godot-monkey report. Choose another --out" % there[0]
+    return None
+
+
 def write_report(outdir, data):
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -360,25 +426,53 @@ def main(argv=None):
     if not godot:
         print("godot-monkey: Godot not found. Set GODOT, use --godot, or put godot on PATH.", file=sys.stderr)
         return 2
+    problem = out_problem(args.out)
+    if problem:
+        print("godot-monkey: %s" % problem, file=sys.stderr)
+        return 2
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 2**31)
     print("seed: %d" % seed)
-    workdir = tempfile.mkdtemp(prefix="godot-monkey-")
+    run = Run()
+    # Closing the terminal or `kill` must clean up like Ctrl-C does. An ignored signal (nohup) stays ignored.
+    stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    stops = [s for s in stops if signal.getsignal(s) == signal.SIG_DFL]
+    for s in stops:
+        signal.signal(s, signal.default_int_handler)
+    on_int = signal.getsignal(signal.SIGINT)
+    workdir = tempfile.mkdtemp(prefix=USER_DIR_PREFIX)
     try:
-        proj = make_copy(project, workdir, seed, args)
+        try:
+            proj = make_copy(project, workdir, seed, args)
+        except (OSError, UnicodeDecodeError) as e:
+            print("godot-monkey: could not copy the project: %s" % e, file=sys.stderr)
+            return 2
         say("importing project ..." if not (proj / ".godot").exists() else "using existing .godot cache")
         import_project(godot, proj)
         say("playing for %s s with seed %d ..." % (args.seconds, seed))
         started_at = time.monotonic()
-        run, rc, killed = run_godot(godot, proj, args)
+        rc, killed = run_godot(godot, proj, args, run)
         played_s = time.monotonic() - started_at
-        remove_user_dir(run.lines)
         result = analyse(run, rc, killed, proj, args, args.window)
         raw_log = "\n".join("%7.2f %s" % (t, clean_text(x, proj)) for t, x in run.lines) + "\n"
+    except KeyboardInterrupt:
+        print("godot-monkey: stopped, no report written.", file=sys.stderr)
+        return 130
     finally:
+        for s in stops + [signal.SIGINT]:  # a second Ctrl-C must not cut the cleanup short
+            signal.signal(s, signal.SIG_IGN)
+        left = remove_user_dir(Path(workdir).name, run.lines)
         if args.keep:
             print("kept: %s" % workdir)
         else:
             shutil.rmtree(workdir, ignore_errors=True)
+            left += [workdir] if os.path.exists(workdir) else []
+        for path in left:
+            print("godot-monkey: could not delete %s" % path, file=sys.stderr)
+        if run.outlived:
+            print("godot-monkey: a program started by the game is still running.", file=sys.stderr)
+        for s in stops:
+            signal.signal(s, signal.SIG_DFL)
+        signal.signal(signal.SIGINT, on_int)
     if not result["started"] and not result["findings"]:
         print("godot-monkey: the game never started and printed no errors. Could not run.", file=sys.stderr)
         return 2
