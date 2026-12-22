@@ -1,6 +1,6 @@
 # godot-monkey
 
-You have a Godot 4 game and no tests. This tool plays it with random input and tells you if it breaks.
+You have a Godot 4 game and no tests. This tool presses random inputs for a set time and lists the script errors, crashes and freezes it sees.
 
 It sends random taps, clicks, swipes, key presses, input-map actions and back requests. It also presses visible buttons. It reads the engine log and reports script errors, engine errors, crashes, hangs and (with a window) a screen that stops changing.
 
@@ -14,7 +14,7 @@ The picture is drawn from the text of a real run of the demo.
 
 ## Install and first run
 
-You need Python 3.8 or newer and Godot 4 (tested with 4.8). Nothing else.
+You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. Windows, Linux and C# projects have not been tried.
 
 1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
@@ -54,7 +54,7 @@ The demo has two planted problems: a Save button that calls a method on null, an
 | Option | Meaning |
 | --- | --- |
 | `--seconds N` | How long to play. Default 30. |
-| `--seed N` | Replay a run. The seed is always printed. |
+| `--seed N` | Plan the same inputs again. The seed is always printed. |
 | `--hang N` | Seconds without a frame that count as a hang. Default 5. |
 | `--stuck N` | Seconds without a screen change that count as stuck. Default 10. Window mode only. |
 | `--steps N` | Stop after N inputs instead of after a time. |
@@ -62,11 +62,11 @@ The demo has two planted problems: a Save button that calls a method on null, an
 | `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report`. |
 | `--godot PATH` | Godot executable. |
 
-Exit code: 0 clean, 1 problems found, 2 could not run (no Godot, no `project.godot`, game never started).
+Exit code: 0 clean, 1 problems found, 2 no full test (no Godot, no `project.godot`, game never started, or the game quit by itself early with no problems seen).
 
-## Replay and the random seed
+## The random seed
 
-The same seed gives the same list of inputs. The tool seeds its own random numbers and the game's global random generator (`seed()` is called from the injected script). A game that makes its own `RandomNumberGenerator` and does not seed it can still behave differently on a replay, even though the inputs are the same.
+The same seed gives the same planned inputs, but not an exact replay. Inputs are timed by the clock, and a button press picks from the buttons on screen at that moment. A bug may need several tries to come back. The tool seeds its own random numbers and the game's global random generator (`seed()` is called from the injected script). A game that makes its own `RandomNumberGenerator` and does not seed it can still behave differently on a replay, even with the same planned inputs.
 
 ## Stuck time
 
@@ -82,7 +82,15 @@ The tests that start Godot are skipped if Godot is not found. They take about tw
 
 ## What it cannot do
 
-It plays at random, so it finds crashes and errors, not wrong game rules, and a game that quits by itself (for example a Quit button) ends the run early.
+It plays at random, so it finds crashes and errors, not wrong game rules.
+
+If the game quits by itself, for example because a Quit button was pressed, the run ends early and is reported as "quit early", not as clean.
+
+The default mode has no screen, so it can miss drawing and shader errors. Use `--window` for those.
+
+If your project has no `.godot` folder, every run imports it again, because the copy is thrown away.
+
+Most of this code and text was written with Claude, an AI model.
 
 ## Licence
 

@@ -39,7 +39,8 @@ def find_godot(explicit=None):
     candidates.append(MAC_APP)
     for c in candidates:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
-            return c
+            # absolute, because Godot is started from inside the temporary copy
+            return os.path.abspath(c)
     return None
 
 
@@ -296,7 +297,7 @@ def write_report(outdir, data):
     f = data["findings"]
     md = ["# godot-monkey report", "",
           "- Project: %s" % data["project"],
-          "- Seed: %d (run again with `--seed %d` to replay the same inputs)" % (data["seed"], data["seed"]),
+          "- Seed: %d (run again with `--seed %d` for the same planned inputs)" % (data["seed"], data["seed"]),
           "- Godot: %s" % data["godot_version"],
           "- Ran: %.1f s of %s s, %d inputs" % (data["seconds_run"], data["seconds_requested"], data["steps"]),
           "- Longest stretch with no visible progress: %.1f s (measured on %s)" % (
@@ -384,7 +385,7 @@ def main(argv=None):
     problems = bool(result["findings"])
     note = ""
     if result["game_quit_early"]:
-        note = "The game quit by itself before the time was up."
+        note = "The game quit by itself before the time was up, so the run is not a full test."
     data = {
         "tool": "godot-monkey " + __version__,
         "project": project.name or str(project),
@@ -395,7 +396,7 @@ def main(argv=None):
         "steps": result["steps"],
         "stuck_longest_s": result["stuck_longest_s"],
         "stuck_basis": result["stuck_basis"],
-        "status": "problems found" if problems else "clean",
+        "status": "problems found" if problems else "quit early" if result["game_quit_early"] else "clean",
         "note": note,
         "findings": result["findings"],
         "inputs": result["inputs"][:200],
@@ -406,7 +407,9 @@ def main(argv=None):
         print("%s: %s" % (item["type"], item["message"].splitlines()[0]))
     print("%d finding(s), %d inputs, stuck %.1f s. Report: %s" % (
         len(data["findings"]), data["steps"], data["stuck_longest_s"], Path(args.out) / "report.md"))
-    return 1 if problems else 0
+    if note:
+        print("note: %s" % note)
+    return 1 if problems else 2 if result["game_quit_early"] else 0
 
 
 if __name__ == "__main__":

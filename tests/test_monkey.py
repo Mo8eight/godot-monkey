@@ -55,6 +55,13 @@ class UnitTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"GODOT": str(fake)}):
                 self.assertEqual(cli.find_godot(), str(fake))
 
+    def test_relative_godot_path_becomes_absolute(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "godot"
+            fake.write_text("#!/bin/sh\n")
+            fake.chmod(0o755)
+            self.assertEqual(cli.find_godot(os.path.relpath(fake)), os.path.abspath(os.path.relpath(fake)))
+
     def test_missing_godot_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
             env = {k: v for k, v in os.environ.items() if k != "GODOT"}
@@ -144,6 +151,22 @@ class GodotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_GODOT, "Godot not found")
+class QuitEarlyTests(unittest.TestCase):
+    def test_game_that_quits_is_not_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            project = Path(d) / "quitter"
+            shutil.copytree(CLEAN, project)
+            (project / "quit.gd").write_text(
+                "extends Node\n\nfunc _ready():\n\tget_tree().create_timer(1.5).timeout.connect(get_tree().quit)\n")
+            pg = project / "project.godot"
+            pg.write_text(cli.patch_project_godot(pg.read_text()).replace(
+                'GodotMonkey="*res://_godot_monkey/monkey.gd"', 'Quit="*res://quit.gd"'))
+            code, data = run_tool(project, Path(d) / "out", "--seconds", "20", "--seed", "1")
+            self.assertEqual(code, 2)
+            self.assertEqual(data["status"], "quit early")
 
 
 class SaveSafetyTests(unittest.TestCase):
