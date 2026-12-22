@@ -8,6 +8,10 @@ Your project is never changed. The tool plays a temporary copy with one extra sc
 
 It does run your game's real code. Web links, network calls, purchases and writes to fixed paths outside `user://` still happen, so use a test build or test keys.
 
+![Real output from the demo in this repository](docs/demo.svg)
+
+The picture is drawn from the text of a real run of the demo.
+
 ## Install and first run
 
 You need Python 3.8 or newer and Godot 4 (tested with 4.8). Nothing else.
