@@ -99,6 +99,14 @@ Exit code: 0 clean, 1 problems found, 2 no full test (no usable Godot 4, no Godo
 
 The same seed gives the same planned inputs, but not an exact replay. Inputs are timed by the clock, and a button press picks from the buttons on screen at that moment. A bug may need several tries to come back. The tool seeds its own random numbers and the game's global random generator (`seed()` is called from the injected script). A game that makes its own `RandomNumberGenerator` and does not seed it can still behave differently on a replay, even with the same planned inputs.
 
+## Guides
+
+- [What does this report mean?](docs/read-the-report.md)
+- [How do I make it happen again?](docs/reproduce-a-finding.md)
+- [How do I keep real purchases and network calls out?](docs/keep-real-services-out.md)
+- [How is this different from GUT and GdUnit4?](docs/gut-and-gdunit4.md)
+- [How do I run it every night on my own computer?](docs/run-on-a-schedule.md)
+
 ## Stuck time
 
 The report shows the longest stretch with no visible progress. With a window this compares the pixels of the screen. Headless has no screen, so the tool compares the state of the scene tree instead (node names, positions, sizes, text, values). Only the window version counts as a finding.
