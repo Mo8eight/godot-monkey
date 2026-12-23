@@ -25,22 +25,90 @@ LOAD_FAIL_RE = re.compile(r"Failed to load script|Parse Error|Cannot load|Failed
 CRASH_RE = re.compile(r"handle_crash|Program crashed|CrashHandlerException")
 
 
-def find_godot(explicit=None):
-    """Return a Godot executable path, or None. Order: --godot, GODOT, PATH, macOS app."""
-    candidates = []
-    if explicit:
-        candidates.append(explicit)
+def named_godot(explicit=None):
+    """The Godot the user named, as (where, path), or None. --godot wins over GODOT."""
+    if explicit is not None:
+        return "--godot", explicit
     if os.environ.get("GODOT"):
-        candidates.append(os.environ["GODOT"])
-    for name in ("godot", "godot4", "Godot"):
+        return "GODOT", os.environ["GODOT"]
+    return None
+
+
+def usable(path):
+    """Return an absolute path to run, or None. Takes a file, a macOS .app or a name on PATH."""
+    path = os.path.expanduser(path)
+    if path.rstrip("/").endswith(".app") and os.path.isdir(path):
+        path = os.path.join(path, "Contents", "MacOS", "Godot")
+    if not (os.path.isfile(path) and os.access(path, os.X_OK)):
+        path = shutil.which(path)
+    # absolute, because Godot is started from inside the temporary copy
+    return os.path.abspath(path) if path else None
+
+
+def find_godot(explicit=None):
+    """Return a Godot executable path, or None. Order: --godot, GODOT, PATH, macOS app.
+
+    A Godot the user named is used or refused, never replaced by another one."""
+    named = named_godot(explicit)
+    if named:
+        return usable(named[1])
+    for name in ("godot", "godot4", "Godot", MAC_APP):  # which(), so a file in this folder is not picked
         found = shutil.which(name)
         if found:
-            candidates.append(found)
-    candidates.append(MAC_APP)
-    for c in candidates:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK):
-            # absolute, because Godot is started from inside the temporary copy
-            return os.path.abspath(c)
+            return os.path.abspath(found)
+    return None
+
+
+def no_godot_message(explicit=None):
+    """Say why find_godot() returned None and what to do."""
+    named = named_godot(explicit)
+    if not named:
+        return ("Godot not found. Looked for godot on PATH and for /Applications/Godot.app. "
+                "If you have Godot 4, add --godot /path/to/godot. If not, get it from https://godotengine.org")
+    path = os.path.expanduser(named[1])
+    why = ("it is empty" if not path else "it is a folder, not the program" if os.path.isdir(path)
+           else "that file is not executable" if os.path.exists(path) else "no such file or command")
+    return 'cannot use %s "%s": %s. No other Godot was tried' % (named + (why,))
+
+
+def check_godot(godot):
+    """Ask Godot for its version. Return (version, None) or (None, why it cannot be used)."""
+    try:
+        out = subprocess.run([godot, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=60).stdout
+    except subprocess.TimeoutExpired:
+        return "unknown", None  # a slow first start is no reason to refuse
+    except OSError as e:
+        return None, "could not start %s: %s" % (godot, e.strerror)
+    lines = [x.strip() for x in out.splitlines() if x.strip()]
+    versions = [x for x in lines if re.match(r"\d+\.\d+\S*$", x)]
+    if not versions:
+        return None, "%s does not look like Godot. Asked for --version, it printed: %s" % (
+            godot, lines[-1][:200] if lines else "nothing")
+    if int(versions[-1].split(".")[0]) < 4:
+        return None, "%s is Godot %s. godot-monkey needs Godot 4" % (godot, versions[-1])
+    return versions[-1], None
+
+
+def project_problem(project):
+    """Say why this is not a Godot 4 project folder, or None."""
+    if project.is_file():
+        return "%s is a file. Give the folder that holds project.godot%s" % (
+            project, ": %s" % project.parent if project.name == "project.godot" else "")
+    if not project.is_dir():
+        return "no such folder: %s (looked from %s)" % (project, os.getcwd())
+    pg = project / "project.godot"
+    if not pg.is_file():
+        below = sorted(project.glob("*/project.godot"))
+        return "no project.godot in %s. %s" % (
+            project, "Did you mean %s ?" % below[0].parent if below else "Give the folder that holds it")
+    try:
+        m = re.search(r"^\s*config_version\s*=\s*(\d+)", pg.read_text(encoding="utf-8", errors="replace"), re.M)
+    except OSError:
+        return None  # the copy will say why it cannot be read
+    if m and int(m.group(1)) < 5:  # 5 is Godot 4
+        return ("%s is a project for Godot 3 or older (config_version=%s). godot-monkey needs a Godot 4 project. "
+                "Convert a copy of it with Godot 4 first" % (project, m.group(1)))
     return None
 
 
@@ -343,8 +411,13 @@ def analyse(run, returncode, killed, proj, args, window):
 def out_problem(outdir):
     """Say why the report must not go there, or None. Only our own old report is overwritten."""
     outdir = Path(outdir)
-    if outdir.exists() and not outdir.is_dir():
-        return "%s is not a folder" % outdir
+    near = outdir  # the folder itself, or the closest one above it that exists
+    while not os.path.lexists(near) and near != near.parent:
+        near = near.parent
+    if not near.is_dir():
+        return "cannot use --out %s: %s is not a folder" % (outdir, near)
+    if not os.access(near, os.W_OK | os.X_OK):
+        return "cannot use --out %s: no permission to write in %s. Choose another --out" % (outdir, near)
     there = [outdir / n for n in ("report.json", "report.md", "godot.log") if os.path.lexists(outdir / n)]
     try:
         ours = not there or json.loads(
@@ -353,6 +426,9 @@ def out_problem(outdir):
         ours = False
     if not ours or any(p.is_symlink() for p in there):
         return "%s already exists and is not a godot-monkey report. Choose another --out" % there[0]
+    locked = [p for p in there if not os.access(p, os.W_OK)]
+    if locked:
+        return "cannot use --out %s: no permission to replace %s. Choose another --out" % (outdir, locked[0])
     return None
 
 
@@ -389,7 +465,7 @@ def build_parser():
         prog="godot-monkey",
         description="Send random taps, clicks, swipes, keys and actions to a Godot 4 project and report what breaks.")
     p.add_argument("project", help="folder that holds project.godot (it is never modified)")
-    p.add_argument("--seconds", type=float, default=30, help="how long to play (default 30)")
+    p.add_argument("--seconds", type=play_time, default=30, help="how long to play, 1 or more (default 30)")
     p.add_argument("--seed", type=int, default=None, help="random seed (default: a random one, printed)")
     p.add_argument("--hang", type=float, default=5, help="seconds without a frame that count as a hang (default 5)")
     p.add_argument("--stuck", type=float, default=10,
@@ -397,8 +473,8 @@ def build_parser():
     p.add_argument("--interval", type=int, default=50, help="milliseconds between inputs (default 50)")
     p.add_argument("--steps", type=int, default=0, help="stop after this many inputs (default: use --seconds)")
     p.add_argument("--window", action="store_true", help="open a real window instead of --headless")
-    p.add_argument("--out", default="monkey-report", help="folder for report.md and report.json")
-    p.add_argument("--godot", default=None, help="path to the Godot 4 executable")
+    p.add_argument("--out", default="monkey-report", help="folder for report.md, report.json and godot.log (default monkey-report)")
+    p.add_argument("--godot", default=None, help="the Godot 4 program (or Godot.app). If it cannot be used, no other is tried")
     p.add_argument("--startup", type=float, default=60, help="seconds to wait for the game to start (default 60)")
     p.add_argument("--keep", action="store_true", help="keep the temporary project copy")
     p.add_argument("--quiet", action="store_true")
@@ -406,32 +482,29 @@ def build_parser():
     return p
 
 
-def godot_version(godot):
-    try:
-        out = subprocess.run([godot, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, timeout=30).stdout.strip().splitlines()
-        return out[-1] if out else "unknown"
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
+def play_time(text):
+    """--seconds: under 1 second the run would end before any input and look clean."""
+    value = float(text)
+    if not 1 <= value < float("inf"):
+        raise argparse.ArgumentTypeError("must be 1 or more, not %s" % text)
+    return value
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
     project = Path(args.project)
-    if not (project / "project.godot").is_file():
-        print("godot-monkey: no project.godot in %s" % project, file=sys.stderr)
-        return 2
-    godot = find_godot(args.godot)
-    if not godot:
-        print("godot-monkey: Godot not found. Set GODOT, use --godot, or put godot on PATH.", file=sys.stderr)
-        return 2
-    problem = out_problem(args.out)
+    problem = project_problem(project)
+    godot = None if problem else find_godot(args.godot)
+    if not problem and not godot:
+        problem = no_godot_message(args.godot)
+    problem = problem or out_problem(args.out)
+    if not problem:
+        version, problem = check_godot(godot)
     if problem:
         print("godot-monkey: %s" % problem, file=sys.stderr)
         return 2
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 2**31)
-    print("seed: %d" % seed)
     run = Run()
     # Closing the terminal or `kill` must clean up like Ctrl-C does. An ignored signal (nohup) stays ignored.
     stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
@@ -449,6 +522,7 @@ def main(argv=None):
         say("importing project ..." if not (proj / ".godot").exists() else "using existing .godot cache")
         import_project(godot, proj)
         say("playing for %s s with seed %d ..." % (args.seconds, seed))
+        print("seed: %d" % seed, flush=True)
         started_at = time.monotonic()
         rc, killed = run_godot(godot, proj, args, run)
         played_s = time.monotonic() - started_at
@@ -482,9 +556,9 @@ def main(argv=None):
         note = "The game quit by itself before the time was up, so the run is not a full test."
     data = {
         "tool": "godot-monkey " + __version__,
-        "project": project.name or str(project),
+        "project": Path(os.path.abspath(project)).name or str(project),
         "seed": seed,
-        "godot_version": godot_version(godot),
+        "godot_version": version,
         "seconds_requested": args.seconds,
         "seconds_run": round(played_s, 1),
         "steps": result["steps"],
@@ -495,15 +569,19 @@ def main(argv=None):
         "findings": result["findings"],
         "inputs": result["inputs"][:200],
     }
-    write_report(args.out, data)
-    (Path(args.out) / "godot.log").write_text(raw_log, encoding="utf-8")
-    for item in data["findings"]:
+    for item in data["findings"]:  # first, so a full disk cannot lose them
         print("%s: %s" % (item["type"], item["message"].splitlines()[0]))
-    print("%d finding(s), %d inputs, stuck %.1f s. Report: %s" % (
-        len(data["findings"]), data["steps"], data["stuck_longest_s"], Path(args.out) / "report.md"))
+    try:
+        write_report(args.out, data)
+        (Path(args.out) / "godot.log").write_text(raw_log, encoding="utf-8")
+        where = "Report: %s" % (Path(args.out) / "report.md")
+    except OSError as e:
+        where = "No full report: %s" % e
+    print("%d finding(s), %d inputs, stuck %.1f s. %s" % (
+        len(data["findings"]), data["steps"], data["stuck_longest_s"], where))
     if note:
         print("note: %s" % note)
-    return 1 if problems else 2 if result["game_quit_early"] else 0
+    return 1 if problems else 2 if result["game_quit_early"] or where.startswith("No") else 0
 
 
 if __name__ == "__main__":

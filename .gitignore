@@ -5,3 +5,4 @@ monkey-report/
 build/
 dist/
 *.egg-info/
+.venv/

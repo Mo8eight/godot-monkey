@@ -2,13 +2,14 @@
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
+# No license key: setuptools is dropping the table form, and the short form needs
+# setuptools 77, which Python 3.8 cannot run. The LICENSE file is still packed.
 [project]
 name = "godot-monkey"
 version = "0.1.0"
 description = "Random-input monkey test for Godot 4 projects"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "MIT" }
 
 [project.scripts]
 godot-monkey = "godot_monkey.cli:main"

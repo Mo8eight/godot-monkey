@@ -20,21 +20,30 @@ You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. W
 
 1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
-   `export GODOT=/path/to/godot`
-   It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS.
-3. Run it on the demo game. Godot imports the project first. Two runs on our Mac took about 21 and 90 seconds in all:
+   `export GODOT=/path/to/godot` (on macOS the path of `Godot.app` works too; in Windows PowerShell: `$env:GODOT = "C:\path\to\godot.exe"`)
+   It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS. If you set `--godot` or `GODOT` and it cannot be used, the tool stops and says why. It does not try another Godot.
+3. Stay in the `godot-monkey` folder and run it on the demo game. Godot imports the project first. Two runs on our Mac took about 21 and 90 seconds in all:
 
 ```
 python3 -m godot_monkey examples/demo --seconds 20 --seed 1
 ```
 
-To use it on your own game, first read [What it cannot protect](#what-it-cannot-protect). Then point it at the folder that holds `project.godot`:
+To use it on your own game, first read [What it cannot protect](#what-it-cannot-protect). Then point it at the folder that holds `project.godot`. It must be a Godot 4 project:
 
 ```
 python3 -m godot_monkey path/to/your/game --seconds 60
 ```
 
-Or install the command: `pip install .` then `godot-monkey path/to/your/game`.
+Python says `No module named godot_monkey`? Then you are in another folder: `cd` back to `godot-monkey`.
+
+To run it from any folder, install the command. Still in the `godot-monkey` folder (this downloads setuptools, the usual Python build tool):
+
+```
+python3 -m venv .venv
+.venv/bin/pip install .
+```
+
+Then call it by its full path: `/path/to/godot-monkey/.venv/bin/godot-monkey path/to/your/game`. On Windows the folder is `.venv\Scripts`, not `.venv/bin`. We have not tried this install yet.
 
 ## Sample output
 
@@ -55,19 +64,19 @@ The demo has two planted problems: a Save button that calls a method on null, an
 
 | Option | Meaning |
 | --- | --- |
-| `--seconds N` | How long to play. Default 30. |
+| `--seconds N` | How long to play, 1 or more. Default 30. |
 | `--seed N` | Plan the same inputs again. The seed is always printed. |
 | `--hang N` | Seconds without a frame that count as a hang. Default 5. |
 | `--stuck N` | Seconds without a screen change that count as stuck. Default 10. Window mode only. |
 | `--steps N` | Stop after N inputs, or after `--seconds` if that comes first. |
 | `--window` | Open a real window. Default is `--headless`. |
 | `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report` in the folder you run it from. Inside your project, that adds a folder to it. An older report there is replaced. Files of the same names that are not a godot-monkey report are never overwritten: the tool stops instead. |
-| `--godot PATH` | Godot executable. |
+| `--godot PATH` | The Godot 4 program, or `Godot.app` on macOS. If it cannot be used, the tool stops. |
 | `--keep` | Keep the temporary copy and print where it is. |
 
 `--help` lists the rest.
 
-Exit code: 0 clean, 1 problems found, 2 no full test (no Godot, no `project.godot`, the project could not be copied, `--out` holds other files, game never started, or the game quit by itself early with no problems seen), 130 stopped by Ctrl-C or `kill`.
+Exit code: 0 clean, 1 problems found, 2 no full test (no usable Godot 4, no Godot 4 project, a Python that is too old, wrong option, the project could not be copied, `--out` holds other files or cannot be written, game never started, or the game quit by itself early with no problems seen), 130 stopped by Ctrl-C or `kill`.
 
 ## The random seed
 

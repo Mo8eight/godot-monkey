@@ -267,6 +267,8 @@ class OutTests(unittest.TestCase):
 # Stands in for Godot: makes the save folder, then acts as told by FAKE.
 FAKE_GODOT = """#!%s
 import os, re, subprocess, sys, time
+if "--version" in sys.argv:
+    sys.exit(print("4.8.stable.stand-in"))
 name = re.search('custom_user_dir_name="(.*)"', open("project.godot", encoding="utf-8").read()).group(1)
 os.makedirs(os.path.join(os.environ["FAKE_DATA"], name))
 mode = os.environ["FAKE"]
@@ -336,6 +338,164 @@ class StopTests(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 10)
         self.assertIn("still running", out)
         self.assert_nothing_left()
+
+
+@unittest.skipIf(os.name == "nt", "the stand-in is a script")
+class NewcomerTests(unittest.TestCase):
+    """Mistakes of a first-time user: the real command line, a stand-in for Godot, exact messages."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="gm-test-")).resolve()
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.good = self.fake("good/godot", "4.8.stable.stand-in")
+        self.env = {k: v for k, v in os.environ.items() if k != "GODOT"}
+
+    def fake(self, name, version):
+        path = self.tmp / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text('''#!%s
+import os, sys
+if "--version" in sys.argv:
+    sys.exit(print("%s"))
+if "--import" not in sys.argv:
+    print("MONKEY_START seed=1 display=headless signature=tree")
+    print("SCRIPT ERROR: planted" if os.environ.get("FAKE_BUG") else "")
+    if os.environ.get("FAKE_LOCK"):
+        os.chmod(os.environ["FAKE_LOCK"], 0o555)
+    print("MONKEY_END steps=7 stuck_ms=0")
+''' % (sys.executable, version))
+        path.chmod(0o755)
+        return path
+
+    def tool(self, project=DEMO, *extra, **env):
+        argv = [sys.executable, "-m", "godot_monkey", str(project), "--seconds", "1"]
+        if "--out" not in extra:
+            argv += ["--out", str(self.tmp / "o")]
+        p = subprocess.run(argv + [str(x) for x in extra], cwd=str(ROOT), env=dict(self.env, **env),
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+        self.assertNotIn("Traceback", p.stdout)
+        return p.returncode, p.stdout
+
+    def refused(self, message, *args, **env):
+        code, out = self.tool(*args, **env)
+        self.assertIn(message, out)
+        self.assertEqual((code, len(out.splitlines())), (2, 1), out)  # one line, nothing was played
+
+    def test_named_godot_is_never_replaced_by_another(self):
+        path = str(self.good.parent) + os.pathsep + self.env["PATH"]
+        for bad, why in (("/wrong/godot", "no such file or command"), (self.tmp, "it is a folder"),
+                         (DEMO / "main.gd", "that file is not executable"), ("", "it is empty")):
+            with self.subTest(bad=bad):
+                self.refused('cannot use --godot "%s": %s' % (bad, why), DEMO, "--godot", bad,
+                             GODOT=str(self.good), PATH=path)
+        self.refused('cannot use GODOT "/wrong/godot": no such file', DEMO, GODOT="/wrong/godot", PATH=path)
+
+    def test_ways_to_name_godot_that_work(self):
+        path = str(self.good.parent) + os.pathsep + self.env["PATH"]
+        self.fake("Godot.app/Contents/MacOS/Godot", "4.8.stable.stand-in")
+        self.assertEqual(self.tool(DEMO, GODOT=str(self.good))[0], 0)
+        self.assertEqual(self.tool(DEMO, "--godot", "godot", PATH=path)[0], 0)
+        self.assertEqual(self.tool(DEMO, "--godot", self.tmp / "Godot.app")[0], 0)
+        self.assertEqual(self.tool(DEMO, "--godot", "~/good/godot", HOME=str(self.tmp))[0], 0)
+
+    def test_no_godot_says_what_to_do(self):
+        with mock.patch.object(cli, "MAC_APP", "/nonexistent"), \
+                mock.patch.dict(os.environ, {"PATH": str(self.tmp), "GODOT": ""}):
+            self.assertIsNone(cli.find_godot())
+            self.assertIn("--godot /path/to/godot", cli.no_godot_message())
+            here = os.getcwd()
+            self.addCleanup(os.chdir, here)
+            os.chdir(str(self.good.parent))
+            self.assertIsNone(cli.find_godot())  # ./godot was not named by anyone
+
+    def test_wrong_program_or_old_godot(self):
+        self.refused("does not look like Godot", DEMO, "--godot", sys.executable)
+        old = self.fake("old", "3.5.3.stable.official")
+        self.refused("is Godot 3.5.3.stable.official. godot-monkey needs Godot 4", DEMO, "--godot", old)
+        broken = self.tmp / "broken"
+        broken.write_bytes(b"\x00\x01")
+        broken.chmod(0o755)
+        self.refused("could not start", DEMO, "--godot", broken)
+
+    def test_godot_version_is_found_among_other_lines(self):
+        noisy = self.fake("noisy", "WARNING: 3.1 things\\n4.8.stable.x\\nbye")
+        self.assertEqual(cli.check_godot(str(noisy)), ("4.8.stable.x", None))
+
+    def test_wrong_project_folder(self):
+        game = make_project(self.tmp / "repo" / "game")
+        g = ("--godot", self.good)
+        self.refused("no such folder: path/to/your/game (looked from %s)" % ROOT, "path/to/your/game", *g)
+        self.refused("no project.godot in %s. Did you mean %s ?" % (game.parent, game), game.parent, *g)
+        self.refused("Give the folder that holds it", self.good.parent, *g)
+        self.refused("Give the folder that holds project.godot: %s" % game, game / "project.godot", *g)
+        pg = game / "project.godot"
+        pg.write_text(pg.read_text().replace("config_version=5", "config_version=4"))
+        self.refused("project for Godot 3 or older (config_version=4)", game, *g)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anywhere")
+    def test_unwritable_out_is_refused_before_playing(self):
+        g = ("--godot", self.good)
+        ro = self.tmp / "ro"
+        ro.mkdir()
+        ro.chmod(0o555)
+        self.refused("no permission to write in %s." % ro, DEMO, "--out", ro / "a" / "b", *g)
+        self.refused("%s is not a folder" % self.good, DEMO, "--out", self.good / "a", *g)
+        self.assertEqual(self.tool(DEMO, *g)[0], 0)
+        (self.tmp / "o" / "report.md").chmod(0o444)
+        self.refused("no permission to replace", DEMO, *g)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anywhere")
+    def test_findings_are_printed_even_if_the_report_fails_at_the_end(self):
+        out = self.tmp / "late"
+        out.mkdir()
+        for bug, code in (("1", 1), ("", 2)):
+            out.chmod(0o755)
+            got = self.tool(DEMO, "--godot", self.good, "--out", out, FAKE_LOCK=str(out), FAKE_BUG=bug)
+            self.assertEqual(got[0], code)
+            self.assertIn("No full report: ", got[1])
+            self.assertEqual("SCRIPT ERROR: planted" in got[1], bool(bug))
+
+    def test_a_time_too_short_for_any_input_is_refused(self):
+        for bad in ("0", "-5", "nan", "inf"):
+            code, out = self.tool(DEMO, "--godot", self.good, "--seconds=" + bad)
+            self.assertEqual(code, 2)
+            self.assertIn("must be 1 or more, not " + bad, out)
+
+    def test_output_has_the_order_shown_in_the_readme(self):
+        code, out = self.tool(DEMO, "--godot", self.good, "--seed", "1")
+        starts = [x.split(" ")[0] for x in out.splitlines()]
+        self.assertEqual((code, starts), (0, ["importing", "playing", "seed:", "0"]))
+
+    def test_dot_as_project_gets_its_real_name(self):
+        env = dict(self.env, PYTHONPATH=str(ROOT), GODOT=str(self.good))
+        subprocess.run([sys.executable, "-m", "godot_monkey", ".", "--quiet", "--out", str(self.tmp / "o")],
+                       cwd=str(DEMO), env=env, stdout=subprocess.DEVNULL, check=True)
+        self.assertEqual(json.loads((self.tmp / "o" / "report.json").read_text())["project"], "demo")
+
+    def test_old_python_is_told_so(self):
+        # A pretended version: checks the message, not a real old Python.
+        code = ("import sys, runpy; sys.version_info = (%s, 'final', 0); "
+                "runpy.run_module('godot_monkey', run_name='__main__')")
+        for v, text in (("3, 7, 9", "3.7"), ("2, 7, 18", "2.7")):
+            p = subprocess.run([sys.executable, "-c", code % v], cwd=str(ROOT), stderr=subprocess.PIPE, text=True)
+            self.assertEqual((p.returncode, p.stderr),
+                             (2, "godot-monkey: needs Python 3.8 or newer. This is Python %s.\n" % text))
+
+    def test_pyproject_matches_the_code(self):
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('version = "%s"' % cli.__version__, text)
+        self.assertIn('requires-python = ">=3.8"', text)
+        self.assertIn('godot-monkey = "godot_monkey.cli:main"', text)
+        self.assertIn('godot_monkey = ["monkey.gd"]', text)
+        self.assertNotRegex(text, r"(?m)^license *= *\{")  # setuptools is removing this form
+
+
+@unittest.skipUnless(HAVE_GODOT, "Godot not found")
+class NewcomerGodotTests(unittest.TestCase):
+    def test_real_godot_passes_the_version_check(self):
+        version, problem = cli.check_godot(cli.find_godot())
+        self.assertIsNone(problem)
+        self.assertRegex(version, r"^4\.")
 
 
 @unittest.skipUnless(HAVE_GODOT, "Godot not found")
