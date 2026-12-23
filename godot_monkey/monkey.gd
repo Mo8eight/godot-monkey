@@ -43,17 +43,19 @@ func _ready() -> void:
 	rng.seed = s ^ 0x6d6f6e6b
 	emulate_mouse = ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)
 	use_pixels = DisplayServer.get_name() != "headless"
-	start_ms = Time.get_ticks_msec()
-	next_input_ms = start_ms + int(cfg["start_delay_ms"])
-	next_beat_ms = start_ms
-	last_change_ms = start_ms
-	print("MONKEY_START seed=%d display=%s signature=%s" % [s, DisplayServer.get_name(), "pixels" if use_pixels else "tree"])
 
 
 func _process(_delta: float) -> void:
 	if finished:
 		return
 	var now := Time.get_ticks_msec()
+	if start_ms == 0:
+		# The clocks start at the first frame, so a slow load is not a hang.
+		start_ms = now
+		next_input_ms = now + int(cfg["start_delay_ms"])
+		last_change_ms = now
+		print("MONKEY_START seed=%d display=%s signature=%s" % [
+			int(cfg["seed"]), DisplayServer.get_name(), "pixels" if use_pixels else "tree"])
 	if now >= next_beat_ms:
 		next_beat_ms = now + 500
 		_beat(now)
@@ -126,6 +128,12 @@ func _collect_buttons(node: Node, out: Array) -> void:
 		_collect_buttons(c, out)
 
 
+# Buttons made in code are called @Button@4, so show the text on them too.
+func _caption(btn: BaseButton) -> String:
+	var text := str(btn.text) if "text" in btn else ""
+	return " " + JSON.stringify(text.left(40)) if text != "" else ""
+
+
 func _do_input() -> void:
 	step += 1
 	# Always the same number of random draws per step, so the input list
@@ -181,7 +189,7 @@ func _do_input() -> void:
 			print("MONKEY_INPUT %d button none" % step)
 		else:
 			var btn: BaseButton = buttons[idx % buttons.size()]
-			print("MONKEY_INPUT %d button %d | %s" % [step, idx % buttons.size(), btn.name])
+			print("MONKEY_INPUT %d button %d | %s%s" % [step, idx % buttons.size(), btn.name, _caption(btn)])
 			var center: Vector2 = btn.get_global_transform_with_canvas() * (btn.size / 2.0)
 			_queue_click(center)
 	else:

@@ -58,7 +58,7 @@ hang: No frame for more than 5 seconds. The game was stopped.
 2 finding(s), 108 inputs, stuck 4.5 s. Report: monkey-report/report.md
 ```
 
-The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns. So the demo ends with exit code 1, which is the expected result. The details are in `monkey-report/report.md`.
+The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns. So the demo ends with exit code 1, which is the expected result. Your number of inputs and stuck time will differ a little. The details are in `monkey-report/report.md`.
 
 ## Options
 
@@ -66,8 +66,9 @@ The demo has two planted problems: a Save button that calls a method on null, an
 | --- | --- |
 | `--seconds N` | How long to play, 1 or more. Default 30. |
 | `--seed N` | Plan the same inputs again. The seed is always printed. |
-| `--hang N` | Seconds without a frame that count as a hang. Default 5. |
+| `--hang N` | Seconds without a frame that count as a hang. Default 5. Raise it if your game loads for longer than that between scenes. |
 | `--stuck N` | Seconds without a screen change that count as stuck. Default 10. Window mode only. |
+| `--startup N` | Seconds to wait for the first frame. Default 60. Raise it if your game loads for longer. |
 | `--steps N` | Stop after N inputs, or after `--seconds` if that comes first. |
 | `--window` | Open a real window. Default is `--headless`. |
 | `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report` in the folder you run it from. Inside your project, that adds a folder to it. An older report there is replaced. Files of the same names that are not a godot-monkey report are never overwritten: the tool stops instead. |

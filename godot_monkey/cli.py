@@ -347,12 +347,13 @@ def analyse(run, returncode, killed, proj, args, window):
         if text.startswith("MONKEY_INPUT"):
             parts = text.split(" ", 2)
             step = int(parts[1])
+            steps = max(steps, step)
             last_input = parts[2] if len(parts) > 2 else ""
             inputs.append(text[len("MONKEY_INPUT "):])
         elif text.startswith("MONKEY_BEAT"):
             m = re.search(r"step=(\d+) stuck_ms=(\d+)", text)
             if m:
-                steps = int(m.group(1))
+                steps = max(steps, int(m.group(1)))
                 stuck_ms = max(stuck_ms, int(m.group(2)))
         elif text.startswith("MONKEY_START"):
             m = re.search(r"display=(\S+) signature=(\S+)", text)
@@ -383,7 +384,10 @@ def analyse(run, returncode, killed, proj, args, window):
             lines[-1][0] if lines else 0, step, last_input)
     elif killed == "script did not load":
         add("script load failure", "A script failed to load. The run was stopped early.", 0, step, last_input)
-    elif killed in ("startup", "time limit", "slow exit"):
+    elif killed == "startup":
+        add("could not finish", "No first frame within %s seconds. The game froze while loading, or it needs "
+            "a higher --startup." % args.startup, 0, step, last_input)
+    elif killed in ("time limit", "slow exit"):
         add("could not finish", "Run stopped by the time limit (%s)." % killed, 0, step, last_input)
     elif returncode is not None and returncode < 0 and not killed:
         add("crash", "The game process died with signal %d." % -returncode, 0, step, last_input)
@@ -475,7 +479,7 @@ def build_parser():
     p.add_argument("--window", action="store_true", help="open a real window instead of --headless")
     p.add_argument("--out", default="monkey-report", help="folder for report.md, report.json and godot.log (default monkey-report)")
     p.add_argument("--godot", default=None, help="the Godot 4 program (or Godot.app). If it cannot be used, no other is tried")
-    p.add_argument("--startup", type=float, default=60, help="seconds to wait for the game to start (default 60)")
+    p.add_argument("--startup", type=float, default=60, help="seconds to wait for the first frame (default 60)")
     p.add_argument("--keep", action="store_true", help="keep the temporary project copy")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--version", action="version", version="godot-monkey " + __version__)

@@ -98,6 +98,14 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(kinds, ["script error", "engine error"])
         self.assertEqual(res["findings"][0]["after_input"], 3)
 
+    def test_inputs_after_the_last_beat_are_counted(self):
+        run = cli.Run()
+        run.started = True
+        run.lines = [(0.1, "MONKEY_BEAT ms=1 step=3 stuck_ms=0"), (0.2, "MONKEY_INPUT 4 tap 1.0 2.0"),
+                     (0.3, "MONKEY_INPUT 5 tap 1.0 2.0")]
+        res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
+        self.assertEqual((res["steps"], res["findings"][0]["after_input"]), (5, 5))
+
     def test_stuck_screen_only_with_pixels(self):
         args = cli.build_parser().parse_args(["x", "--stuck", "5"])
         for sig, expect in (("pixels", True), ("tree", False)):
@@ -142,6 +150,28 @@ class GodotTests(unittest.TestCase):
         self.assertEqual(len(a), 60)
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
+
+    def slow_project(self):
+        proj = make_project(Path(self.tmp) / "slow")
+        main = proj / "main.gd"
+        main.write_text(main.read_text().replace(
+            "func _ready() -> void:\n", "func _ready() -> void:\n\tOS.delay_msec(4000)\n"))
+        self.assertIn("delay_msec", main.read_text())
+        return proj
+
+    def test_slow_load_is_not_a_hang(self):
+        code, rep = run_tool(self.slow_project(), Path(self.tmp) / "o", "--seed", "1", "--seconds", "2", "--hang", "2")
+        self.assertEqual((code, rep["findings"]), (0, []))
+        self.assertGreater(rep["steps"], 10)  # loading does not eat the play time
+
+    def test_load_longer_than_startup_is_reported(self):
+        code, rep = run_tool(self.slow_project(), Path(self.tmp) / "o", "--seed", "1", "--startup", "2")
+        self.assertEqual(code, 1)
+        self.assertIn("--startup", rep["findings"][0]["message"])
+
+    def test_report_shows_the_text_on_a_button(self):
+        _, rep = run_tool(DEMO, Path(self.tmp) / "o", "--seed", "1", "--seconds", "4")
+        self.assertTrue([x for x in rep["inputs"] if x.endswith('"Save"')], rep["inputs"])
 
     def test_broken_script_stops_early_and_exits_1(self):
         proj = Path(self.tmp) / "broken"
