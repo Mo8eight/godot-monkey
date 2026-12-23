@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -111,6 +112,23 @@ class UnitTests(unittest.TestCase):
         res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
         self.assertEqual((res["steps"], res["findings"][0]["after_input"]), (5, 5))
 
+    def test_the_save_path_with_the_user_name_is_hidden(self):
+        home = "/home/jane-doe/.local/share"
+        for saves in (home, "/mnt/jane-doe/custom"):  # the expected folder, and another one Godot reports
+            run = cli.Run()
+            run.started = run.ended = True
+            run.lines = [(0.1, "MONKEY_USERDIR %s/godot-monkey-abc" % saves),
+                         (0.2, "SCRIPT ERROR: cannot open %s/godot-monkey-abc/a.dat" % saves),
+                         (0.2, "          at: f (%s/b.gd:1)" % saves)]
+            with mock.patch.object(cli, "data_dir", return_value=Path(home)):
+                res = cli.analyse(run, 0, None, "/tmp/none", cli.build_parser().parse_args(["x"]), False)
+            self.assertEqual(res["findings"][0]["message"],
+                             "SCRIPT ERROR: cannot open <saves>/godot-monkey-abc/a.dat\n          at: f (<saves>/b.gd:1)")
+
+    def test_a_save_folder_near_the_top_does_not_garble_the_log(self):
+        with mock.patch.object(cli, "data_dir", return_value=Path("/")):
+            self.assertEqual(cli.save_parents([(0, "MONKEY_USERDIR /x"), (0, "MONKEY_USERDIR ")]), [])
+
     def test_a_button_text_is_not_a_load_failure(self):
         args = cli.build_parser().parse_args(["x"])
         for text, expect in (('MONKEY_INPUT 1 button 0 | Retry "Cannot load save"', None),
@@ -132,6 +150,57 @@ class UnitTests(unittest.TestCase):
             res = cli.analyse(run, 0, None, "/tmp/none", args, False)
             self.assertEqual(any(f["type"] == "stuck screen" for f in res["findings"]), expect)
             self.assertEqual(res["stuck_longest_s"], 8.0)
+
+
+def play_steps(max_steps, seconds=30):
+    """Run _process() of monkey.gd as Python, which it nearly is. Return what it printed and what it sent."""
+    code = (ROOT / "addons" / "godot_monkey" / "monkey.gd").read_text(encoding="utf-8")
+    body = re.search(r"^func _process\(.*?\n(.*?)\n\n\nfunc ", code, re.M | re.S).group(1)
+    body = re.sub(r"\bvar (\w+) :=", r"\1 =", body).replace(".is_empty()", ".is_empty").replace("fn.call()", "fn()")
+    body = re.sub(r"% \[(.*?)\]\)$", r"% (\1))", body, flags=re.M | re.S)  # Python formats with a tuple
+
+    class Queue(list):
+        is_empty = property(lambda q: not q)
+
+        def pop_front(self):
+            return self.pop(0)
+
+    out = []
+    clock = iter(range(1, 10**9, 16))
+    env = {
+        "cfg": {"seed": 1, "seconds": seconds, "interval_ms": 50, "start_delay_ms": 500, "max_steps": max_steps},
+        "step": 0, "start_ms": 0, "next_input_ms": 0, "next_beat_ms": 0, "last_change_ms": 0, "stuck_max_ms": 0,
+        "finished": False, "use_pixels": False, "queue": Queue(), "true": True, "false": False,
+        "Time": mock.Mock(**{"get_ticks_msec.side_effect": lambda: next(clock)}),
+        "DisplayServer": mock.Mock(**{"get_name.return_value": "headless"}),
+        "get_tree": mock.Mock(), "_beat": lambda _now: None, "print": out.append,
+    }
+
+    def do_input():  # like a click: three frames
+        env["step"] += 1
+        out.append("MONKEY_INPUT %d" % env["step"])
+        for part in ("move", "press", "release"):
+            env["queue"].append([lambda text="%s %d" % (part, env["step"]): out.append(text)])
+
+    env["_do_input"] = do_input
+    names = [k for k, v in env.items() if isinstance(v, (int, bool))]
+    exec("def _process():\n\tglobal %s\n%s" % (", ".join(names), body), env)
+    for _ in range(10000):
+        env["_process"]()
+        if env["finished"]:
+            return out
+    raise AssertionError("the run never ended")
+
+
+class StepsTests(unittest.TestCase):
+    def test_the_last_input_of_steps_is_sent_in_full(self):
+        for steps in (1, 3):
+            out = play_steps(steps)
+            self.assertEqual(out[-5:], ["MONKEY_INPUT %d" % steps, "move %d" % steps, "press %d" % steps,
+                                        "release %d" % steps, "MONKEY_END steps=%d stuck_ms=0" % steps])
+
+    def test_seconds_still_end_a_run_with_steps(self):
+        self.assertRegex(play_steps(10**6, seconds=2)[-1], r"^MONKEY_END steps=\d\d? ")
 
 
 @unittest.skipUnless(HAVE_GODOT, "Godot 4 not found (set GODOT)")
@@ -166,6 +235,19 @@ class GodotTests(unittest.TestCase):
         self.assertEqual(len(a), 60)
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
+
+    def test_the_last_input_of_steps_reaches_the_game(self):
+        proj = make_project(self.tmp / "p")
+        (proj / "echo.gd").write_text(
+            "extends Node\nfunc _input(e):\n\tif e is InputEventMouseButton or e is InputEventKey:\n"
+            '\t\tprint("GOT ", "press" if e.pressed else "release")\n')
+        with (proj / "project.godot").open("a") as f:
+            f.write('\n[autoload]\n\nEcho="*res://echo.gd"\n')
+        run_tool(proj, self.tmp / "o", "--seed", "1", "--steps", "3")  # seed 1: input 3 is a key
+        log = (self.tmp / "o" / "godot.log").read_text()
+        last = log.split("MONKEY_INPUT 3 key Down")[1]
+        self.assertLess(last.index("GOT press"), last.index("GOT release"))
+        self.assertNotIn("MONKEY_INPUT 4", log)
 
     def slow_project(self):
         proj = make_project(Path(self.tmp) / "slow")
@@ -561,6 +643,25 @@ if "--import" not in sys.argv:
         starts = [x.split(" ")[0] for x in out.splitlines()]
         self.assertEqual((code, starts), (0, ["importing", "playing", "seed:", "0"]))
 
+    def test_godot_log_does_not_show_the_home_folder(self):
+        home = self.tmp / "jane-doe"
+        home.mkdir()
+        env = {k: v for k, v in self.env.items() if k != "XDG_DATA_HOME"}
+        fake = self.tmp / "godot-user"
+        fake.write_text(self.good.read_text() + '''
+    import re
+    text = open(os.path.join(sys.argv[sys.argv.index("--path") + 1], "project.godot")).read()
+    name = re.search('custom_user_dir_name="(.*)"', text).group(1)
+    base = "Library/Application Support" if sys.platform == "darwin" else ".local/share"
+    print("MONKEY_USERDIR " + os.path.join(os.environ["HOME"], base, name))
+''')
+        fake.chmod(0o755)
+        with mock.patch.object(self, "env", env):
+            self.tool(DEMO, "--godot", fake, HOME=str(home))
+        log = (self.tmp / "o" / "godot.log").read_text(encoding="utf-8")
+        self.assertRegex(log, "MONKEY_USERDIR <saves>/godot-monkey-")
+        self.assertNotIn("jane-doe", log)
+
     def test_dot_as_project_gets_its_real_name(self):
         env = dict(self.env, PYTHONPATH=str(ROOT), GODOT=str(self.good))
         subprocess.run([sys.executable, "-m", "godot_monkey", ".", "--quiet", "--out", str(self.tmp / "o")],
@@ -722,6 +823,7 @@ class RealSaveTests(unittest.TestCase):
         new = {n for n in set(os.listdir(cli.data_dir())) - before if n.startswith("gm-test-")}
         log = (self.tmp / "o" / "godot.log").read_text(encoding="utf-8")
         used = [x.split("MONKEY_USERDIR ")[1] for x in log.splitlines() if "MONKEY_USERDIR " in x][0]
+        self.assertTrue(used.startswith("<saves>/"), used)
         return code, log, used, new
 
     def test_autoload_writes_land_in_the_throwaway_folder_which_is_deleted(self):
@@ -738,7 +840,7 @@ class RealSaveTests(unittest.TestCase):
         self.assertEqual((code, new), (0, set()))
         self.assertTrue(Path(used).name.startswith("godot-monkey-"))
         self.assertIn("EARLY " + used, log)
-        self.assertFalse(Path(used).exists())
+        self.assertFalse((cli.data_dir() / Path(used).name).exists())
 
     def test_no_input_is_sent_when_user_dir_is_not_the_throwaway_one(self):
         name = "gm-test-" + self.tmp.name[-8:]
@@ -748,7 +850,7 @@ class RealSaveTests(unittest.TestCase):
             code, log, used, _new = self.play()
         self.assertEqual((code, Path(used).name), (1, name))
         self.assertNotIn("MONKEY_INPUT", log)
-        self.assertTrue(Path(used).exists())  # not ours by name, so it is left alone
+        self.assertTrue((cli.data_dir() / Path(used).name).exists())  # not ours by name, so it is left alone
 
 
 if __name__ == "__main__":

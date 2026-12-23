@@ -62,7 +62,7 @@ static func are_real() -> bool:
 MY_GAME_TEST=1 python3 -m godot_monkey path/to/your/game --seconds 60
 ```
 
-The tool passes your environment variables on to the game. The weak point: if you forget the variable, the real services are on.
+The tool passes your environment variables on to the game. The weak point: if you forget the variable, the real services are on. The menu item in the Godot editor does not set it for you.
 
 If you have a test server or test keys, use them as well. Then a missed call does no harm.
 

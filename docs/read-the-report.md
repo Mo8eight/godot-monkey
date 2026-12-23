@@ -22,7 +22,7 @@ If there are findings, the result is "problems found", also when the game quit e
 
 ## One finding, line by line
 
-This is from a real run of the demo game:
+This is from a real run of the demo game, made with an earlier version of the tool:
 
 ```
 1. **script error** (seen 12 times, first at 1.3 s, after input 9 `button 1 | @Button@5`)
@@ -35,7 +35,7 @@ This is from a real run of the demo game:
 - **seen 12 times**: the same message from the same line of code is counted, not listed again.
 - **first at 1.3 s**: counted from the moment Godot was started, so loading time is included.
 - **after input 9**: the last input the tool had announced before the error. It is the first suspect, not proof. A timer or an earlier input can be the cause.
-- **`button 1 | @Button@5`**: it pressed the button with that node name. A button made in code without a name gets a name like `@Button@5` from Godot. The number after `button` is its place in the list of buttons on screen, counted from 0.
+- **`button 1 | @Button@5`**: it pressed the button with that node name. A button made in code without a name gets a name like `@Button@5` from Godot. The number after `button` is its place in the list of buttons on screen, counted from 0. The tool now also adds the text on the button, such as `"Save"`.
 - **`at: _on_save (res://main.gd:49)`**: your file and line. Go there first.
 
 ## Kinds of findings
@@ -45,7 +45,7 @@ This is from a real run of the demo game:
 | script error | A GDScript error while the game ran. | The `at:` line. |
 | engine error | An error line from Godot, a shader error, or your own `push_error()`. It is not always a fault in your code. | The message and its `at:` line. |
 | script load failure | A script or resource did not load. The tool stopped the run about 3 seconds later. | Usually another finding in the same report names the file. |
-| hang | No frame for more than 5 seconds (`--hang`). Either an endless loop, or loading that blocks the game that long. | The last input. If the game was only loading, use a higher `--hang`. |
+| hang | The game was playing, then no frame for more than 5 seconds (`--hang`). Either an endless loop, or loading that blocks the game that long. | The last input. If the game was only loading, use a higher `--hang`. |
 | crash | The game process died, or Godot's crash handler spoke up. | The end of `godot.log`. |
 | exit code | The game ended by itself with an exit code other than 0. | Your calls to `get_tree().quit()`. |
 | could not finish | The game did not start in time (`--startup`, 60 seconds), did not close, or ran far past its time. | The end of `godot.log`. |
@@ -61,6 +61,6 @@ With `--window` this compares the picture. Without a window there is no picture,
 
 ## Before you share a report
 
-Read `godot.log` first. The line that starts with `MONKEY_USERDIR` shows the path of the throwaway save folder, and that path can contain your user name. The log also holds everything your game prints, so check it for keys and tokens.
+Read `godot.log` first. The tool replaces two paths in it and in the findings: the copy of your project becomes `<project>`, and the folder that holds the save folders becomes `<saves>`, because that path can contain your user name. Everything else your game prints is kept as it is. Check it for keys, tokens and other paths with your name in them.
 
 Next: [How do I make it happen again?](reproduce-a-finding.md)

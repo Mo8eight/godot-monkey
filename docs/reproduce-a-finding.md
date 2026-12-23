@@ -10,7 +10,7 @@ python3 -m godot_monkey path/to/your/game --seed 1234 --seconds 60 --out again
 
 `--out again` keeps the first report. Without it, the new run replaces the old one.
 
-Write your options down. The report holds the seed, the time and the Godot version, but not `--interval`, `--hang`, `--stuck` or `--steps`.
+Write your options down. The report holds the seed, the time and the Godot version, but not `--interval`, `--hang`, `--stuck`, `--startup`, `--steps` or `--window`.
 
 ## 2. If it does not come back
 
@@ -42,7 +42,7 @@ grep "MONKEY_INPUT" monkey-report/godot.log | tail -n 10
 | `swipe 10 20 300 400` | Drag from the first point to the second. |
 | `key Down` | Press that key. |
 | `action jump` | Do what that action of the input map does. |
-| `button 1 \| Shop` | Press the button whose node is called `Shop`. |
+| `button 1 \| Shop "Buy"` | Press the button whose node is called `Shop`. The text on it is `Buy`. |
 | `back` | The Android back button. The tool also sends `ui_cancel`. |
 | `button none`, `action none` | Nothing was there to press. |
 
@@ -50,15 +50,15 @@ Try the last few inputs in a row and fast, not only the last one. By default the
 
 ## 4. Make the run shorter
 
-If the finding says "after input 40", stop soon after it:
+If the finding says "after input 40", stop there:
 
 ```
-python3 -m godot_monkey path/to/your/game --seed 1234 --seconds 60 --steps 45 --out short
+python3 -m godot_monkey path/to/your/game --seed 1234 --seconds 60 --steps 40 --out short
 ```
 
-Add about five to the number. The game ends as soon as the last input is announced, before that input is delivered, so `--steps 40` would leave out number 40.
+Input 40 is still sent in full. Then the game ends at once. If the error comes a moment later, for example from a timer or an animation, use a higher number.
 
-`--steps` does not change the plan. The first 45 inputs are the same as in the long run, apart from which button was on screen.
+`--steps` does not change the plan. The first 40 inputs are the same as in the long run, apart from which button was on screen.
 
 ## 5. Check your fix
 

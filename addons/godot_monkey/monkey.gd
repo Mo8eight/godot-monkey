@@ -60,7 +60,9 @@ func _process(_delta: float) -> void:
 		next_beat_ms = now + 500
 		_beat(now)
 	var max_steps := int(cfg["max_steps"])
-	if (now - start_ms) >= int(float(cfg["seconds"]) * 1000.0) or (max_steps > 0 and step >= max_steps):
+	# step counts announced inputs. The queue holds the parts of the last one that are not sent yet.
+	var all_sent := max_steps > 0 and step >= max_steps and queue.is_empty()
+	if (now - start_ms) >= int(float(cfg["seconds"]) * 1000.0) or all_sent:
 		finished = true
 		_beat(now)
 		print("MONKEY_END steps=%d stuck_ms=%d" % [step, stuck_max_ms])

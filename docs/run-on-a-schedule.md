@@ -108,4 +108,4 @@ No new line at all means that the script did not run to its end.
 - **How long it takes:** copying and importing your project, then `--seconds`. If a game hangs, the tool stops it.
 - **No window by default.** That is right for a night run. `--window` needs a desktop that is logged in.
 - **Disk space:** each run copies your whole project and deletes the copy at the end. The reports stay until you delete them.
-- **Crashes of the computer:** a power cut in the middle leaves the copy behind. Look for folders that start with `godot-monkey-` in your temp folder.
+- **Crashes of the computer:** a power cut in the middle leaves the copy and the throwaway save folder behind. The names of both start with `godot-monkey-`. [Where to look](../README.md#what-it-cannot-protect).

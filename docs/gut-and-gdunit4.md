@@ -7,7 +7,7 @@ They check what you tell them to check. godot-monkey presses things you did not 
 | | godot-monkey | GUT | GdUnit4 |
 | --- | --- | --- | --- |
 | You write tests | No | Yes, in GDScript | Yes, in GDScript or C# |
-| Goes into your project | Nothing. It works on a copy | An addon | An addon |
+| Goes into your project | Nothing. It works on a copy. A menu item for the editor is [an addon, if you want it](../README.md#in-the-godot-editor) | An addon | An addon |
 | What it runs | The whole game from its first scene | The parts your tests load | The parts your tests load |
 | Can simulate input | Yes, at random | Yes, [the input you write](https://gut.readthedocs.io/en/latest/Mocking-Input.html) | Yes, [the input you write](https://godot-gdunit-labs.github.io/gdUnit4/latest/advanced_testing/sceneRunner/) |
 | Knows if a result is wrong ("the score should be 10") | No | Yes | Yes |

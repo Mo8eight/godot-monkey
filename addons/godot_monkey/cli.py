@@ -350,10 +350,24 @@ def import_project(godot, proj, timeout=180):
             proc.wait()
 
 
-def clean_text(text, proj):
+def save_parents(lines):
+    """The folders that save folders are in: the expected one and the one Godot reported.
+
+    They are inside the home folder, so their path can show the user's name."""
+    paths = {data_dir()}
+    for _t, text in lines:
+        if text.startswith("MONKEY_USERDIR "):
+            paths.add(Path(text[len("MONKEY_USERDIR "):]).parent)
+    return [str(p) for p in paths if len(p.parts) > 2]  # never "/" or "/x", which are in every other path
+
+
+def clean_text(text, proj, saves=()):
+    names = {str(proj): "<project>", os.path.realpath(str(proj)): "<project>"}
+    for path in saves:
+        names[path] = names[os.path.realpath(path)] = "<saves>"
     # longest first, because one path can be the end of the other; Godot prints "/" on Windows too
-    for path in sorted((str(proj), os.path.realpath(str(proj))), key=len, reverse=True):
-        text = text.replace(path, "<project>").replace(path.replace("\\", "/"), "<project>")
+    for path in sorted(names, key=len, reverse=True):
+        text = text.replace(path, names[path]).replace(path.replace("\\", "/"), names[path])
     return text
 
 
@@ -378,10 +392,11 @@ def analyse(run, returncode, killed, proj, args, window):
     display = None
     sig = None
     lines = run.lines
+    saves = save_parents(lines)
     i = 0
     while i < len(lines):
         t, text = lines[i]
-        text = clean_text(text, proj)
+        text = clean_text(text, proj, saves)
         if text.startswith("MONKEY_INPUT"):
             parts = text.split(" ", 2)
             step = int(parts[1])
@@ -406,7 +421,7 @@ def analyse(run, returncode, killed, proj, args, window):
             msg = text
             j = i + 1
             while j < len(lines) and lines[j][1].startswith("   "):
-                extra = clean_text(lines[j][1], proj)
+                extra = clean_text(lines[j][1], proj, saves)
                 if AUTOLOAD_DIR not in extra:  # hide the monkey's own stack frames
                     msg += "\n" + extra
                 j += 1
@@ -583,7 +598,8 @@ def main(argv=None):
         rc, killed = run_godot(godot, proj, args, run)
         played_s = time.monotonic() - started_at
         result = analyse(run, rc, killed, proj, args, args.window)
-        raw_log = "\n".join("%7.2f %s" % (t, clean_text(x, proj)) for t, x in run.lines) + "\n"
+        saves = save_parents(run.lines)
+        raw_log = "\n".join("%7.2f %s" % (t, clean_text(x, proj, saves)) for t, x in run.lines) + "\n"
     except KeyboardInterrupt:
         print("godot-monkey: stopped, no report written.", file=sys.stderr)
         return 130

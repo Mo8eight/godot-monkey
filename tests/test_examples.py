@@ -71,6 +71,15 @@ class PageTests(unittest.TestCase):
             for option in re.findall(r"`(--[a-z]+)", page(name)):
                 self.assertIn(option, cli.build_parser().format_help())
 
+    def test_guides_use_options_and_links_that_exist(self):
+        for guide in [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md")):
+            text = guide.read_text(encoding="utf-8")
+            with self.subTest(guide=guide.name):
+                for option in re.findall(r"(?:`|godot_monkey .*?)(--[a-z]+)", text):
+                    self.assertIn(option, cli.build_parser().format_help())
+                for link in re.findall(r"\]\((?!https?:|#)([^)#]+)", text):
+                    self.assertTrue((guide.parent / link).exists(), link)
+
     def test_files_and_nodes_named_in_the_projects_exist(self):
         for name in FAULTS:
             folder = EXAMPLES / name
