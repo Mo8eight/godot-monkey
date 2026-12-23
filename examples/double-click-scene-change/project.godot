@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+
+config/name="Double Click Scene Change"
+run/main_scene="res://menu.tscn"
+
+[display]
+
+window/size/viewport_width=360
+window/size/viewport_height=640
+window/stretch/mode="canvas_items"

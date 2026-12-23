@@ -74,6 +74,8 @@ hang: No frame for more than 5 seconds. The game was stopped.
 
 The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns. So the demo ends with exit code 1, which is the expected result. Your number of inputs and stuck time will differ a little. The details are in `monkey-report/report.md`.
 
+More small projects, one per question (a freeze, a double click, a stuck pause and others), are in [examples](examples/README.md).
+
 ## Options
 
 | Option | Meaning |
