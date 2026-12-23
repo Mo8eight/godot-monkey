@@ -23,7 +23,7 @@ EXAMPLES = ROOT / "examples"
 FAULTS = {
     "while-loop-freeze": ("hang", "main.gd", "func _deal() -> void:\n", None),
     "double-click-scene-change": ("script error", "menu.gd", "func _on_start() -> void:\n", None),
-    "freed-target": ("script error", "main.gd", re.compile(r"func _on_attack.*", re.S), ""),
+    "freed-target": ("crash", "main.gd", re.compile(r"func _on_attack.*", re.S), ""),
     "broken-screen": ("script load failure", "credits.gd", re.compile(r"\t\$Names.*", re.S), ""),
     "weapon-key": ("script error", "main.gd", re.compile(r"\t\tif event\.keycode.*", re.S), ""),
     "pause-stuck": ("stuck screen", "main.gd", re.compile(r"func _process.*?(?=\n\n\nfunc _unhandled)", re.S), ""),

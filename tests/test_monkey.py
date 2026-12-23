@@ -237,14 +237,14 @@ class GodotTests(unittest.TestCase):
         self.assertNotEqual(a, c)
 
     def test_the_last_input_of_steps_reaches_the_game(self):
-        proj = make_project(self.tmp / "p")
+        proj = make_project(Path(self.tmp) / "p")
         (proj / "echo.gd").write_text(
             "extends Node\nfunc _input(e):\n\tif e is InputEventMouseButton or e is InputEventKey:\n"
             '\t\tprint("GOT ", "press" if e.pressed else "release")\n')
         with (proj / "project.godot").open("a") as f:
             f.write('\n[autoload]\n\nEcho="*res://echo.gd"\n')
-        run_tool(proj, self.tmp / "o", "--seed", "1", "--steps", "3")  # seed 1: input 3 is a key
-        log = (self.tmp / "o" / "godot.log").read_text()
+        run_tool(proj, Path(self.tmp) / "o", "--seed", "1", "--steps", "3")  # seed 1: input 3 is a key
+        log = (Path(self.tmp) / "o" / "godot.log").read_text()
         last = log.split("MONKEY_INPUT 3 key Down")[1]
         self.assertLess(last.index("GOT press"), last.index("GOT release"))
         self.assertNotIn("MONKEY_INPUT 4", log)

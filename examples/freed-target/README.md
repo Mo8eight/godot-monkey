@@ -23,7 +23,7 @@ python3 -m godot_monkey examples/freed-target --steps 150 --seed 1
 
 ## What should happen
 
-A `script error` about a previously freed instance, and exit code 1. `--steps 150` ends the run after 150 inputs, or after 30 seconds if that comes first.
+A `crash`, and exit code 1. On Godot 4.8 (macOS), calling `take_hit()` on the freed enemy stopped the game with signal 11 and printed no script error first. A short script without this tool did the same. We have not tried other Godot versions or a run from the editor, where you may see a different message. `--steps 150` ends the run after 150 inputs, or after 30 seconds if that comes first.
 
 ## Read the report
 

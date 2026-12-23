@@ -432,6 +432,9 @@ def analyse(run, returncode, killed, proj, args, window):
             continue
         i += 1
 
+    # one death, one finding: the log already says why the process died
+    crashed = any(CRASH_RE.search(clean_text(x[1], proj, saves)) for x in lines)
+
     if killed == "hang":
         add("hang", "No frame for more than %s seconds. The game was stopped." % args.hang,
             lines[-1][0] if lines else 0, step, last_input)
@@ -442,9 +445,9 @@ def analyse(run, returncode, killed, proj, args, window):
             "a higher --startup." % args.startup, 0, step, last_input)
     elif killed in ("time limit", "slow exit"):
         add("could not finish", "Run stopped by the time limit (%s)." % killed, 0, step, last_input)
-    elif returncode is not None and returncode < 0 and not killed:
+    elif returncode is not None and returncode < 0 and not killed and not crashed:
         add("crash", "The game process died with signal %d." % -returncode, 0, step, last_input)
-    elif returncode is not None and returncode >= 0xC0000000 and not killed:  # Windows has no signals
+    elif returncode is not None and returncode >= 0xC0000000 and not killed and not crashed:  # Windows has no signals
         add("crash", "The game process died with Windows error 0x%08X." % returncode, 0, step, last_input)
     elif returncode not in (0, None) and not killed:
         add("exit code", "The game exited with code %d." % returncode, 0, step, last_input)
