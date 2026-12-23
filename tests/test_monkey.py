@@ -64,7 +64,12 @@ class UnitTests(unittest.TestCase):
             fake = Path(d) / "godot"
             fake.write_text("#!/bin/sh\n")
             fake.chmod(0o755)
-            self.assertEqual(cli.find_godot(os.path.relpath(fake)), os.path.abspath(os.path.relpath(fake)))
+            old = os.getcwd()
+            os.chdir(d)  # on Windows there is no relative path from one drive to another
+            try:
+                self.assertEqual(cli.find_godot("godot"), os.path.abspath("godot"))
+            finally:
+                os.chdir(old)
 
     def test_missing_godot_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
@@ -528,6 +533,119 @@ class NewcomerGodotTests(unittest.TestCase):
         self.assertRegex(version, r"^4\.")
 
 
+class OtherSystemTests(unittest.TestCase):
+    """Windows and Linux behaviour, imitated so that it runs on any system. Not a replacement for a real run."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="gm-test-"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.args = cli.build_parser().parse_args(["x"])
+
+    def test_paths_with_forward_slashes_are_shortened(self):
+        proj = r"C:\Users\Someone\AppData\Local\Temp\godot-monkey-abc\project"
+        for path in (proj, proj.replace("\\", "/")):
+            self.assertEqual(cli.clean_text("ERROR: " + path + " x", proj), "ERROR: <project> x")
+
+    def test_resolved_path_is_shortened_whole(self):
+        with mock.patch("os.path.realpath", return_value="/private/tmp/p"):
+            self.assertEqual(cli.clean_text("at /private/tmp/p/a.gd", "/tmp/p"), "at <project>/a.gd")
+
+    def test_windows_crash_code_is_a_crash(self):
+        run = cli.Run()
+        run.started = True
+        for code, kind in ((0xC0000005, "crash"), (3, "exit code")):
+            found = cli.analyse(run, code, None, "/tmp/none", self.args, False)["findings"]
+            self.assertEqual([f["type"] for f in found], [kind])
+        self.assertIn("0xC0000005", cli.analyse(run, 0xC0000005, None, "x", self.args, False)["findings"][0]["message"])
+
+    def test_kill_without_process_groups_ends_the_tree(self):
+        proc = mock.Mock(pid=42)
+        with mock.patch.object(cli, "os", mock.Mock(spec=["environ", "path"], environ=os.environ, path=os.path)), \
+                mock.patch.object(cli.subprocess, "run", side_effect=OSError) as ran:
+            cli.kill_group(proc)
+        self.assertEqual(ran.call_args[0][0][1:], ["/F", "/T", "/PID", "42"])
+        proc.kill.assert_called_once_with()  # also when taskkill is missing
+
+    def test_stopping_the_game_stops_programs_under_it(self):
+        beat = self.tmp / "beat"
+        child = "import sys,time\nwhile 1: open(sys.argv[1], 'a').write('x'); time.sleep(0.05)"
+        parent = "import subprocess,sys; subprocess.run([sys.executable, '-c', sys.argv[1], sys.argv[2]])"
+        proc = cli.launch([sys.executable, "-c", parent, child, str(beat)], str(ROOT), subprocess.DEVNULL)
+        end = time.monotonic() + 20
+        while not beat.exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        cli.kill_group(proc)
+        proc.wait()
+        time.sleep(0.5)
+        size = beat.stat().st_size
+        time.sleep(0.5)
+        self.assertGreater(size, 0)
+        self.assertEqual(beat.stat().st_size, size)
+
+    def test_folder_that_is_locked_for_a_moment_is_deleted(self):
+        real, calls = shutil.rmtree, []
+
+        def locked_twice(path, ignore_errors=False):
+            calls.append(path)
+            if len(calls) > 2:
+                real(path, ignore_errors)
+        name = "godot-monkey-abc"
+        (self.tmp / name).mkdir()
+        with mock.patch.object(cli.shutil, "rmtree", locked_twice), \
+                mock.patch.object(cli, "data_dir", return_value=self.tmp):
+            self.assertEqual(cli.remove_user_dir(name, []), [])
+        self.assertFalse((self.tmp / name).exists())
+
+    def test_folder_that_stays_locked_is_reported(self):
+        with mock.patch.object(cli.shutil, "rmtree"), mock.patch.object(cli.time, "sleep"), \
+                mock.patch.object(cli, "data_dir", return_value=self.tmp.parent):
+            self.assertEqual(cli.remove_user_dir(self.tmp.name, []), [self.tmp])
+
+    def test_ctrl_break_cleans_up(self):
+        code = ("import signal, sys\nfrom godot_monkey import cli\n"
+                "signal.SIGBREAK = sig = getattr(signal, 'SIGBREAK', None) or signal.SIGUSR1\n"
+                "cli.check_godot = lambda godot: ('4.x', None)\n"
+                "cli.make_copy = lambda *a: signal.raise_signal(sig)\n"
+                "sys.exit(cli.main(sys.argv[1:]))\n")
+        env = dict(os.environ, TMPDIR=str(self.tmp), TEMP=str(self.tmp), TMP=str(self.tmp))
+        done = subprocess.run([sys.executable, "-c", code, str(CLEAN), "--out", str(self.tmp / "o"),
+                               "--godot", sys.executable], cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 130)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_output_in_a_narrow_encoding_does_not_stop_the_tool(self):
+        run = "from godot_monkey import cli; cli.main(['nowhere']); print('J\u00f6rg \u6e38\u620f')"
+        done = subprocess.run([sys.executable, "-c", run], cwd=str(ROOT), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, b"J\xf6rg \\u6e38\\u620f"))
+
+    def test_report_for_a_folder_name_that_is_not_text(self):
+        data = {"project": "game\udcff", "seed": 1, "godot_version": "x", "seconds_run": 1, "seconds_requested": 1,
+                "steps": 0, "stuck_longest_s": 0, "stuck_basis": "x", "status": "clean", "findings": []}
+        cli.write_report(self.tmp, data)
+        self.assertIn("game\\udcff", (self.tmp / "report.md").read_text(encoding="utf-8"))
+
+    def test_file_that_is_not_a_program_is_a_plain_error(self):
+        fake = self.tmp / "godot.exe"
+        fake.write_bytes(b"\0not a program")
+        fake.chmod(0o755)
+        argv = [str(CLEAN), "--out", str(self.tmp / "o"), "--godot", str(fake)]
+        with mock.patch("sys.stderr", new=DEVNULL), mock.patch("sys.stdout", new=DEVNULL):
+            self.assertEqual(cli.main(argv), 2)
+            with mock.patch.object(cli, "check_godot", return_value=("4.x", None)):  # it breaks after the check
+                self.assertEqual(cli.main(argv), 2)
+
+    @unittest.skipIf(os.name == "nt", "needs a shell script")
+    def test_version_text_that_is_not_utf8(self):
+        fake = self.tmp / "godot"
+        fake.write_text("#!/bin/sh\nprintf 'v\\377\\n4.8.stable.x\\n'\n")
+        fake.chmod(0o755)
+        self.assertEqual(cli.check_godot(str(fake)), ("4.8.stable.x", None))
+        fake.write_text("#!/bin/sh\nprintf 'v\\377\\n'\n")
+        self.assertIn("it printed: v\ufffd", cli.check_godot(str(fake))[1])
+
+
 @unittest.skipUnless(HAVE_GODOT, "Godot not found")
 class RealSaveTests(unittest.TestCase):
     def setUp(self):
@@ -537,6 +655,7 @@ class RealSaveTests(unittest.TestCase):
         self.pg = self.proj / "project.godot"
 
     def play(self):
+        cli.data_dir().mkdir(parents=True, exist_ok=True)  # a new Linux account has none
         before = set(os.listdir(cli.data_dir()))
         code, _ = run_tool(self.proj, self.tmp / "o", "--seconds", "2", "--seed", "1")
         new = {n for n in set(os.listdir(cli.data_dir())) - before if n.startswith("gm-test-")}

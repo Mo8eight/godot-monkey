@@ -1,0 +1,46 @@
+# Started by hand only (Actions tab, "Run workflow").
+# Linux and Windows also run the tests that need Godot. macOS skips those.
+name: test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            godot: Godot_v4.8-stable_linux.x86_64
+            sha256: df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
+          - os: windows-latest
+            godot: Godot_v4.8-stable_win64.exe
+            sha256: a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Get Godot
+        if: matrix.godot
+        env:
+          NAME: ${{ matrix.godot }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir ../godot-bin && cd ../godot-bin
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$NAME.zip"
+          echo "$SHA256  godot.zip" | sha256sum -c -
+          python -m zipfile -e godot.zip .
+          chmod +x "$NAME"
+          python -c "import os; print('GODOT=' + os.path.abspath(os.environ['NAME']))" | tr -d '\r' >> "$GITHUB_ENV"
+      - run: python -m unittest discover -s tests -v

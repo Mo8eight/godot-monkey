@@ -152,6 +152,18 @@ def data_dir():
     return Path(xdg) if os.path.isabs(xdg) else Path.home() / ".local" / "share"
 
 
+def delete_tree(path):
+    """Delete a folder. Return True if it is gone.
+
+    Windows refuses to delete a file that is still open, and a killed game can need a moment to let go."""
+    for _ in range(10):
+        shutil.rmtree(path, ignore_errors=True)
+        if not os.path.exists(path):
+            return True
+        time.sleep(0.3)
+    return False
+
+
 def remove_user_dir(name, lines):
     """Delete this run's throwaway save folder: the expected one and the one Godot reported.
 
@@ -161,9 +173,7 @@ def remove_user_dir(name, lines):
         if text.startswith("MONKEY_USERDIR "):
             paths.add(Path(text[len("MONKEY_USERDIR "):]))
     paths = [p for p in paths if p.name == name]
-    for path in paths:
-        shutil.rmtree(path, ignore_errors=True)
-    return [p for p in paths if p.exists()]
+    return [p for p in paths if not delete_tree(p)]
 
 
 def copy_dir(src, dest, above):
@@ -241,8 +251,15 @@ def kill_group(proc):
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
-    except AttributeError:
-        proc.kill()
+    except AttributeError:  # Windows: kill() would leave the programs under this one running
+        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+        try:
+            subprocess.run([taskkill, "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        finally:
+            proc.kill()
 
 
 def launch(cmd, cwd, stdout=subprocess.PIPE):
@@ -316,7 +333,10 @@ def import_project(godot, proj, timeout=180):
 
 
 def clean_text(text, proj):
-    return text.replace(str(proj), "<project>").replace(os.path.realpath(str(proj)), "<project>")
+    # longest first, because one path can be the end of the other; Godot prints "/" on Windows too
+    for path in sorted((str(proj), os.path.realpath(str(proj))), key=len, reverse=True):
+        text = text.replace(path, "<project>").replace(path.replace("\\", "/"), "<project>")
+    return text
 
 
 def analyse(run, returncode, killed, proj, args, window):
@@ -391,6 +411,8 @@ def analyse(run, returncode, killed, proj, args, window):
         add("could not finish", "Run stopped by the time limit (%s)." % killed, 0, step, last_input)
     elif returncode is not None and returncode < 0 and not killed:
         add("crash", "The game process died with signal %d." % -returncode, 0, step, last_input)
+    elif returncode is not None and returncode >= 0xC0000000 and not killed:  # Windows has no signals
+        add("crash", "The game process died with Windows error 0x%08X." % returncode, 0, step, last_input)
     elif returncode not in (0, None) and not killed:
         add("exit code", "The game exited with code %d." % returncode, 0, step, last_input)
 
@@ -461,7 +483,8 @@ def write_report(outdir, data):
             md += ["", "   ```", *["   " + x for x in item["message"].splitlines()], "   ```", ""]
     else:
         md += ["No problems found in this run.", ""]
-    (outdir / "report.md").write_text("\n".join(md), encoding="utf-8")
+    # a Linux folder name need not be valid text
+    (outdir / "report.md").write_text("\n".join(md), encoding="utf-8", errors="backslashreplace")
 
 
 def build_parser():
@@ -496,6 +519,8 @@ def play_time(text):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):  # a Windows pipe or file may not be able to hold every letter
+        sys.stdout.reconfigure(errors="backslashreplace")
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
     project = Path(args.project)
     problem = project_problem(project)
@@ -511,7 +536,7 @@ def main(argv=None):
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 2**31)
     run = Run()
     # Closing the terminal or `kill` must clean up like Ctrl-C does. An ignored signal (nohup) stays ignored.
-    stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, n)]
     stops = [s for s in stops if signal.getsignal(s) == signal.SIG_DFL]
     for s in stops:
         signal.signal(s, signal.default_int_handler)
@@ -535,6 +560,9 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("godot-monkey: stopped, no report written.", file=sys.stderr)
         return 130
+    except OSError as e:  # on Windows every file looks executable, so find_godot cannot tell
+        print("godot-monkey: could not run %s: %s" % (godot, e), file=sys.stderr)
+        return 2
     finally:
         for s in stops + [signal.SIGINT]:  # a second Ctrl-C must not cut the cleanup short
             signal.signal(s, signal.SIG_IGN)
@@ -542,8 +570,7 @@ def main(argv=None):
         if args.keep:
             print("kept: %s" % workdir)
         else:
-            shutil.rmtree(workdir, ignore_errors=True)
-            left += [workdir] if os.path.exists(workdir) else []
+            left += [] if delete_tree(workdir) else [workdir]
         for path in left:
             print("godot-monkey: could not delete %s" % path, file=sys.stderr)
         if run.outlived:

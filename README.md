@@ -20,8 +20,10 @@ You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. W
 
 1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
-   `export GODOT=/path/to/godot` (on macOS the path of `Godot.app` works too; in Windows PowerShell: `$env:GODOT = "C:\path\to\godot.exe"`)
+   `export GODOT=/path/to/godot` (on macOS the path of `Godot.app` works too)
    It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS. If you set `--godot` or `GODOT` and it cannot be used, the tool stops and says why. It does not try another Godot.
+   On Windows, use `$env:GODOT = "C:\path\to\Godot.exe"` in PowerShell, and `py` in place of `python3` below.
+   With Godot from Flatpak on Linux, also set `TMPDIR` to a folder in your home: Flatpak hides `/tmp`, where the copy would go.
 3. Stay in the `godot-monkey` folder and run it on the demo game. Godot imports the project first. Two runs on our Mac took about 21 and 90 seconds in all:
 
 ```
@@ -95,12 +97,14 @@ python3 -m unittest discover -s tests -v
 
 The tests that start Godot are skipped if Godot is not found. All tests take about two minutes.
 
+Some tests imitate Windows and Linux behaviour on any system. They do not show that the tool works there. `.github/workflows/test.yml` runs the tests on Linux, Windows and macOS when it is started by hand. It has not been run yet.
+
 ## What it cannot protect
 
 - **Anything your game reaches outside `res://` and `user://`.** Web links, network calls, purchases, cloud saves, and files written or deleted by a full path (Documents, or the folder Godot is in) are real. Use a test build or test keys.
 - **Editor code.** If the project has no `.godot` folder, Godot imports the copy first. That runs your `@tool` scripts and enabled editor plugins, and Godot may write its own editor settings and cache.
 - **Programs your game starts.** One started with `OS.create_process` can keep running after the test. The tool says so if that program still holds the game's output.
-- **A forced kill.** `kill -9`, a crash of the tool or a power cut leaves the temporary copy, the save folder and maybe the game behind. All folder names start with `godot-monkey-`: look in your temp folder and, for saves, `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%APPDATA%` (Windows).
+- **A forced kill.** `kill -9`, "End task" on Windows, a crash of the tool or a power cut leaves the temporary copy, the save folder and maybe the game behind. All folder names start with `godot-monkey-`: look in your temp folder and, for saves, `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%APPDATA%` (Windows).
 - **Disk space.** The whole project is copied, and so is everything its links point to. Links that lead back to a folder above them are skipped. `.git` and `monkey-report` folders are left out.
 - **Settings in `override.cfg` or `project_settings_override`.** The copy ignores both, because they can move `user://` back to the real folder.
 - **C# games.** Not tried. The tool does not build C#, and .NET code that asks the system for a save folder gets the real one.
