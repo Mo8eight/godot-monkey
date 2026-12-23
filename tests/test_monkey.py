@@ -456,6 +456,27 @@ if "--import" not in sys.argv:
         noisy = self.fake("noisy", "WARNING: 3.1 things\\n4.8.stable.x\\nbye")
         self.assertEqual(cli.check_godot(str(noisy)), ("4.8.stable.x", None))
 
+    def test_stopping_during_the_version_check_is_clean(self):
+        slow = self.tmp / "slow"
+        slow.write_text("#!%s\nimport os, time\nopen(os.environ['ASKED'], 'w').close()\ntime.sleep(60)\n" % sys.executable)
+        slow.chmod(0o755)
+        temp = self.tmp / "temp"
+        temp.mkdir()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            asked = self.tmp / sig.name
+            tool = subprocess.Popen(
+                [sys.executable, "-m", "godot_monkey", str(DEMO), "--godot", str(slow), "--out", str(self.tmp / "o")],
+                cwd=str(ROOT), env=dict(self.env, ASKED=str(asked), TMPDIR=str(temp)),
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+            end = time.monotonic() + 20
+            while not asked.exists() and time.monotonic() < end:
+                time.sleep(0.05)
+            tool.send_signal(sig)
+            out = tool.communicate(timeout=20)[0]
+            self.assertEqual((tool.returncode, out), (130, "godot-monkey: stopped, no report written.\n"))
+            self.assertEqual(list(temp.iterdir()), [])
+
     def test_wrong_project_folder(self):
         game = make_project(self.tmp / "repo" / "game")
         g = ("--godot", self.good)

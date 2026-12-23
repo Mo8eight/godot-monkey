@@ -542,8 +542,6 @@ def main(argv=None):
     if not problem and not godot:
         problem = no_godot_message(args.godot)
     problem = problem or out_problem(args.out)
-    if not problem:
-        version, problem = check_godot(godot)
     if problem:
         print("godot-monkey: %s" % problem, file=sys.stderr)
         return 2
@@ -557,6 +555,10 @@ def main(argv=None):
     on_int = signal.getsignal(signal.SIGINT)
     workdir = tempfile.mkdtemp(prefix=USER_DIR_PREFIX)
     try:
+        version, problem = check_godot(godot)  # in here, so that Ctrl-C is handled during a slow first start
+        if problem:
+            print("godot-monkey: %s" % problem, file=sys.stderr)
+            return 2
         try:
             proj = make_copy(project, workdir, seed, args)
         except (OSError, UnicodeDecodeError) as e:

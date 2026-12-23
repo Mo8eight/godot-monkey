@@ -82,7 +82,7 @@ The demo has two planted problems: a Save button that calls a method on null, an
 | `--seed N` | Plan the same inputs again. The seed is always printed. |
 | `--hang N` | Seconds without a frame that count as a hang. Default 5. Raise it if your game loads for longer than that between scenes. |
 | `--stuck N` | Seconds without a screen change that count as stuck. Default 10. Window mode only. |
-| `--startup N` | Seconds to wait for the first frame. Default 60. Raise it if your game loads for longer. |
+| `--startup N` | Seconds to wait for the first frame. Default 60. A game that shows none in that time is reported as a problem. Raise it if your game loads for longer. |
 | `--steps N` | Stop after N inputs, or after `--seconds` if that comes first. |
 | `--window` | Open a real window. Default is `--headless`. |
 | `--out DIR` | Where `report.md`, `report.json` and `godot.log` go. Default `monkey-report` in the folder you run it from. Inside your project, that adds a folder to it. An older report there is replaced. Files of the same names that are not a godot-monkey report are never overwritten: the tool stops instead. |
@@ -107,7 +107,7 @@ The report shows the longest stretch with no visible progress. With a window thi
 python3 -m unittest discover -s tests -v
 ```
 
-The tests that start Godot are skipped if Godot is not found. All tests take about two minutes.
+The tests that start Godot are skipped if Godot is not found. All tests take a few minutes.
 
 Some tests imitate Windows and Linux behaviour on any system. They do not show that the tool works there. `.github/workflows/test.yml` runs the tests on Linux, Windows and macOS when it is started by hand. It has not been run yet.
 
