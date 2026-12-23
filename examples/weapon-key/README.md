@@ -7,7 +7,7 @@ People ask it, or something close to it, here:
 - [Automate unit tests and game testing](https://forum.godotengine.org/t/automate-unit-tests-and-game-testing/144018)
 - [godot-e2e: testing the running game with Python](https://forum.godotengine.org/t/godot-e2e-out-of-process-e2e-testing-for-godot-using-python-and-pytest/141476)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 

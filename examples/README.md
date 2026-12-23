@@ -11,6 +11,6 @@ Each folder is a very small Godot 4 project with one fault put in on purpose, an
 | Can I test my gameplay without writing tests? | [weapon-key](weapon-key/README.md) | script error |
 | My game pauses and never comes back | [pause-stuck](pause-stuck/README.md) | stuck screen, needs `--window` |
 
-Nobody has run these six yet. The expected findings come from reading the code. If you see something else, please open an issue.
+The tests have played five of these on Godot 4.8 (macOS, no window): each fault was found and each fix cleared it. `pause-stuck` needs a window and has not been run. If you see something else, please open an issue.
 
 [demo](demo) is the example from the main README. It has two faults and has been run.

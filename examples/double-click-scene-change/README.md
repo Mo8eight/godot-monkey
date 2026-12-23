@@ -7,7 +7,7 @@ People ask it, or something close to it, here:
 - [Problem with "cannot call the method 'change_to_file' on a null value"](https://forum.godotengine.org/t/problem-with-cannot-call-the-method-change-to-file-on-a-null-value/81430)
 - [Await causing get_tree() to return null](https://forum.godotengine.org/t/await-causing-get-tree-to-return-null/53937)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 

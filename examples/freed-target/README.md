@@ -7,7 +7,7 @@ People ask it, or something close to it, here:
 - [What is the cause of this "Invalid get index… on previously freed instance" error](https://forum.godotengine.org/t/what-is-the-cause-of-this-invalid-get-index-on-previously-freed-instance-error-in-godot/28629)
 - [Occasionally seeing ERROR: Scene instance is missing](https://forum.godotengine.org/t/exporting-2d-game-in-release-only-occasionally-seeing-error-scene-instance-is-missing-causing-crash/121223)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 

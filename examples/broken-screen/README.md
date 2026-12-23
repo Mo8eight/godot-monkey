@@ -7,7 +7,7 @@ People ask it, or something close to it, here:
 - [Things that exit 0 in Godot 4 headless even though they failed](https://forum.godotengine.org/t/things-that-exit-0-in-godot-4-headless-even-though-they-failed-measured-reproducible/145990)
 - [Issue 83042: --export-release should output a non-zero exit code on errors](https://github.com/godotengine/godot/issues/83042)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 

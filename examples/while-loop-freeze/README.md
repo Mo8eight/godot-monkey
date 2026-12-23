@@ -8,7 +8,7 @@ People ask it, or something close to it, here:
 - ["Random" infinite freezing without errors](https://forum.godotengine.org/t/random-infinite-freezing-without-errors-a-tool-for-tracking-internal-processes/137590)
 - [Proposal 701: Handle infinite while-loop with error message](https://github.com/godotengine/godot-proposals/issues/701)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 
