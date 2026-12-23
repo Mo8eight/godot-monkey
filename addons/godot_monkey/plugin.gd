@@ -77,7 +77,8 @@ func _build_windows() -> void:
 	_timer.timeout.connect(_check)
 	add_child(_timer)
 	# Inside .godot, so that Godot neither imports the report nor exports it with the game.
-	var hidden := EditorInterface.get_editor_paths().get_project_settings_dir()
+	# The editor's own settings are in .godot/editor, so this is one folder up.
+	var hidden := EditorInterface.get_editor_paths().get_project_settings_dir().get_base_dir()
 	_out = ProjectSettings.globalize_path(hidden.path_join("monkey-report"))
 	EditorInterface.get_base_control().add_child(_ask)
 	EditorInterface.get_base_control().add_child(_result)

@@ -49,6 +49,10 @@ class AddonFileTests(unittest.TestCase):
         self.assertEqual(cfg["version"], cli.__version__)
         self.assertIn('version = "%s"' % cfg["version"], (ROOT / "pyproject.toml").read_text())
 
+    def test_the_folder_carries_the_licence(self):
+        # Users copy only this folder, and the Asset Store wants the licence in the download.
+        self.assertEqual((ADDON / "LICENSE").read_text(), (ROOT / "LICENSE").read_text())
+
     def test_only_our_entry_leaves_the_plugin_list(self):
         for before, after in ((OURS, ""), (OURS + ', "a"', '"a"'), ('"a", ' + OURS, '"a"'),
                               ('"a", ' + OURS + ', "b"', '"a", "b"'), ('"a"', '"a"')):
@@ -164,6 +168,7 @@ class EditorTests(unittest.TestCase):
             self.assertNotIn("DRIVER PID -1", out)
             self.assertIn("DRIVER TEXT # godot-monkey report", out)
             self.assertIn("Result: **clean**", out)
+            self.assertTrue((proj / ".godot" / "monkey-report" / "report.md").is_file())
 
 
 if __name__ == "__main__":
