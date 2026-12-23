@@ -74,12 +74,18 @@ def no_godot_message(explicit=None):
 def check_godot(godot):
     """Ask Godot for its version. Return (version, None) or (None, why it cannot be used)."""
     try:
-        out = subprocess.run([godot, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=60).stdout
-    except subprocess.TimeoutExpired:
-        return "unknown", None  # a slow first start is no reason to refuse
+        proc = launch([godot, "--version"], None, stdin=subprocess.DEVNULL)
     except OSError as e:
         return None, "could not start %s: %s" % (godot, e.strerror)
+    try:
+        out = proc.communicate(timeout=60)[0]
+    except subprocess.TimeoutExpired:
+        return "unknown", None  # a slow first start is no reason to refuse
+    finally:  # the whole group: "godot" can be a script that starts the real one
+        if proc.poll() is None:
+            kill_group(proc)
+            proc.wait()
+        proc.stdout.close()
     lines = [x.strip() for x in out.splitlines() if x.strip()]
     versions = [x for x in lines if re.match(r"\d+\.\d+\S*$", x)]
     if not versions:
@@ -273,8 +279,8 @@ def kill_group(proc):
             proc.kill()
 
 
-def launch(cmd, cwd, stdout=subprocess.PIPE):
-    kwargs = {"stdout": stdout, "stderr": subprocess.STDOUT, "encoding": "utf-8",
+def launch(cmd, cwd, stdout=subprocess.PIPE, stdin=None):
+    kwargs = {"stdin": stdin, "stdout": stdout, "stderr": subprocess.STDOUT, "encoding": "utf-8",
               "errors": "replace", "cwd": cwd, "bufsize": 1}
     if hasattr(os, "setsid"):
         kwargs["start_new_session"] = True
@@ -312,7 +318,8 @@ def watch(proc, run, args):
         now = time.monotonic()
         with run.lock:
             started, last, ended = run.started, run.last_beat, run.ended
-            fail_times = [t for t, x in run.lines if LOAD_FAIL_RE.search(x)]
+            # not our own lines: they hold button texts, and a button may say "Cannot load"
+            fail_times = [t for t, x in run.lines if LOAD_FAIL_RE.search(x) and not x.startswith("MONKEY_")]
         # A script that fails to load never gets better, and Godot may still
         # exit 0. Give the game 3 s to print the rest, then stop.
         if fail_times and now - run.t0 - fail_times[0] > 3 and not ended:
@@ -516,7 +523,7 @@ def build_parser():
     p.add_argument("--startup", type=float, default=60, help="seconds to wait for the first frame (default 60)")
     p.add_argument("--keep", action="store_true", help="keep the temporary project copy")
     p.add_argument("--quiet", action="store_true")
-    p.add_argument("--log", default=None, help="write all messages to this file, not the screen (for the editor addon)")
+    p.add_argument("--log", default=None, help="write all messages to this new file, not the screen (for the editor addon)")
     p.add_argument("--version", action="version", version="godot-monkey " + __version__)
     return p
 
@@ -532,7 +539,11 @@ def play_time(text):
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.log:
-        sys.stdout = sys.stderr = open(args.log, "w", encoding="utf-8", buffering=1)
+        try:  # "x": never write over a file that is already there
+            sys.stdout = sys.stderr = open(args.log, "x", encoding="utf-8", buffering=1)
+        except OSError as e:
+            print("godot-monkey: cannot use --log %s: %s" % (args.log, e.strerror), file=sys.stderr)
+            return 2
     if hasattr(sys.stdout, "reconfigure"):  # a Windows pipe or file may not be able to hold every letter
         sys.stdout.reconfigure(errors="backslashreplace")
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
@@ -583,7 +594,7 @@ def main(argv=None):
         for s in stops + [signal.SIGINT]:  # a second Ctrl-C must not cut the cleanup short
             signal.signal(s, signal.SIG_IGN)
         left = remove_user_dir(Path(workdir).name, run.lines)
-        if args.keep:
+        if args.keep and os.listdir(workdir):  # empty if Godot was refused
             print("kept: %s" % workdir)
         else:
             left += [] if delete_tree(workdir) else [workdir]

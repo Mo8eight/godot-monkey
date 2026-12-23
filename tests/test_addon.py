@@ -108,6 +108,17 @@ class AddonRunTests(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("no such folder: no\\udcff", log.read_text(encoding="utf-8"))
 
+    def test_the_log_never_replaces_a_file(self):
+        mine = self.proj / "notes.txt"
+        mine.write_text("mine")
+        for log, why in ((mine, "File exists"), (self.tmp / "none" / "log.txt", "No such file")):
+            done = subprocess.run([sys.executable, str(ADDON), str(self.proj), "--godot", str(self.fake), "--log", str(log)],
+                                  cwd=str(self.tmp), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  encoding="utf-8", timeout=60)
+            self.assertEqual((done.returncode, len(done.stdout.splitlines())), (2, 1), done.stdout)
+            self.assertIn("cannot use --log %s: %s" % (log, why), done.stdout)
+        self.assertEqual(mine.read_text(), "mine")
+
     def test_the_reason_for_no_report_is_in_the_messages(self):
         (self.proj / "project.godot").write_bytes(b"\xff\xfe")
         self.assertEqual(self.run_tool(self.fake).returncode, 2)

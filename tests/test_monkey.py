@@ -111,6 +111,17 @@ class UnitTests(unittest.TestCase):
         res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
         self.assertEqual((res["steps"], res["findings"][0]["after_input"]), (5, 5))
 
+    def test_a_button_text_is_not_a_load_failure(self):
+        args = cli.build_parser().parse_args(["x"])
+        for text, expect in (('MONKEY_INPUT 1 button 0 | Retry "Cannot load save"', None),
+                             ('ERROR: Failed to load script "res://a.gd"', "script did not load")):
+            run = cli.Run()
+            run.t0 -= 5
+            run.started, run.last_beat, run.lines = True, time.monotonic(), [(0.1, text)]
+            proc = mock.Mock()
+            proc.poll.side_effect = [None, 0]  # runs for one more look, then ends
+            self.assertEqual(cli.watch(proc, run, args), expect)
+
     def test_stuck_screen_only_with_pixels(self):
         args = cli.build_parser().parse_args(["x", "--stuck", "5"])
         for sig, expect in (("pixels", True), ("tree", False)):
@@ -476,6 +487,34 @@ if "--import" not in sys.argv:
             out = tool.communicate(timeout=20)[0]
             self.assertEqual((tool.returncode, out), (130, "godot-monkey: stopped, no report written.\n"))
             self.assertEqual(list(temp.iterdir()), [])
+
+    def test_stopping_the_version_check_stops_a_program_behind_a_script(self):
+        real = self.tmp / "real"
+        real.write_text("#!%s\nimport os, time\nf = open(os.environ['ASKED'], 'w')\n"
+                        "for _ in range(400): f.write('x'); f.flush(); time.sleep(0.05)\n" % sys.executable)
+        real.chmod(0o755)
+        wrapper = self.tmp / "wrapper"
+        wrapper.write_text('#!/bin/sh\n"%s" "$@"\nexit 0\n' % real)
+        wrapper.chmod(0o755)
+        asked = self.tmp / "asked"
+        tool = subprocess.Popen(
+            [sys.executable, "-m", "godot_monkey", str(DEMO), "--godot", str(wrapper), "--out", str(self.tmp / "o")],
+            cwd=str(ROOT), env=dict(self.env, ASKED=str(asked)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 20
+        while not (asked.exists() and asked.stat().st_size) and time.monotonic() < end:
+            time.sleep(0.05)
+        tool.send_signal(signal.SIGTERM)
+        self.assertEqual(tool.wait(timeout=20), 130)
+        time.sleep(0.3)
+        size = asked.stat().st_size
+        time.sleep(0.5)
+        self.assertEqual(asked.stat().st_size, size)
+
+    def test_keep_leaves_nothing_if_godot_is_refused(self):
+        temp = self.tmp / "temp"
+        temp.mkdir()
+        self.refused("does not look like Godot", DEMO, "--keep", "--godot", self.fake("odd", "hello"), TMPDIR=str(temp))
+        self.assertEqual(list(temp.iterdir()), [])
 
     def test_wrong_project_folder(self):
         game = make_project(self.tmp / "repo" / "game")
