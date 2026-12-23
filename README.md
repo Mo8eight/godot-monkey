@@ -2,31 +2,33 @@
 
 You have a Godot 4 game and no tests. This tool presses random inputs for a set time and lists the script errors, crashes and freezes it sees.
 
+![Real output from the demo in this repository](docs/demo.svg)
+
+The picture is drawn from the text of a real run of the demo.
+
+Status: version 0.1.0. Tested only on macOS with Godot 4.8. Nobody outside the project has tried it yet. Most of the code and text was written with Claude, an AI model.
+
 It sends random taps, clicks, swipes, key presses, input-map actions and back requests. It also presses visible buttons. It reads the engine log and reports script errors, engine errors, crashes, hangs and (with a window) a screen that stops changing.
 
 The tool does not write to your project's files. It plays a temporary copy with one extra script added. That copy saves to a throwaway `user://` folder, so random presses cannot wipe a save kept in `user://`. If the folder is not the throwaway one, the run stops before any input. The copy and the folder are deleted at the end, also after Ctrl-C.
 
 It does run your game's real code, and it is not a sandbox. Read [What it cannot protect](#what-it-cannot-protect) before you point it at your own game.
 
-![Real output from the demo in this repository](docs/demo.svg)
-
-The picture is drawn from the text of a real run of the demo.
-
 ## Install and first run
 
-You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. Windows, Linux and C# projects have not been tried.
+You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. Windows, Linux and C# projects have not been tried. If you try one, please open an issue and say what happened, also if it worked.
 
 1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
    `export GODOT=/path/to/godot`
    It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS.
-3. Run it on the demo game (a few minutes at most, the first run builds the import cache):
+3. Run it on the demo game. Godot imports the project first. Two runs on our Mac took about 21 and 90 seconds in all:
 
 ```
 python3 -m godot_monkey examples/demo --seconds 20 --seed 1
 ```
 
-To use it on your own game, point it at the folder that holds `project.godot`:
+To use it on your own game, first read [What it cannot protect](#what-it-cannot-protect). Then point it at the folder that holds `project.godot`:
 
 ```
 python3 -m godot_monkey path/to/your/game --seconds 60
@@ -47,7 +49,7 @@ hang: No frame for more than 5 seconds. The game was stopped.
 2 finding(s), 108 inputs, stuck 4.5 s. Report: monkey-report/report.md
 ```
 
-The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns.
+The demo has two planted problems: a Save button that calls a method on null, and a Boss button that never returns. So the demo ends with exit code 1, which is the expected result. The details are in `monkey-report/report.md`.
 
 ## Options
 
@@ -104,6 +106,8 @@ If the game quits by itself, for example because a Quit button was pressed, the 
 The default mode has no screen, so it can miss drawing and shader errors. Use `--window` for those.
 
 If your project has no `.godot` folder, every run imports it again, because the copy is thrown away.
+
+## How it was made
 
 Most of this code and text was written with Claude, an AI model.
 
