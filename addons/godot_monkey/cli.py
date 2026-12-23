@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__
+__version__ = "0.1.0"
 
 AUTOLOAD_DIR = "_godot_monkey"
 MAC_APP = "/Applications/Godot.app/Contents/MacOS/Godot"
@@ -123,6 +123,16 @@ def patch_project_godot(text):
     return text.rstrip("\n") + "\n\n[autoload]\n\n" + entry + "\n"
 
 
+# This tool can sit in the project as an editor addon. The game must not notice it.
+OWN_PLUGIN = re.compile(r'(,\s*)?"res://addons/godot_monkey/plugin\.cfg"(?(1)|(,\s*)?)')
+
+
+def remove_own_addon(text, dest):
+    """Delete the addon from the copy. Return project.godot text that no longer enables it."""
+    shutil.rmtree(Path(dest) / "addons" / "godot_monkey", ignore_errors=True)
+    return OWN_PLUGIN.sub("", text)
+
+
 USER_DIR_PREFIX = "godot-monkey-"
 
 
@@ -202,6 +212,7 @@ def make_copy(project, workdir, seed, args):
     copy_dir(str(top), str(dest), {str(p) for p in top.parents} | {os.path.realpath(workdir)})
     pg = dest / "project.godot"
     text = isolate_user_dir(pg.read_text(encoding="utf-8"), Path(workdir).name)
+    text = remove_own_addon(text, dest)
     pg.write_text(patch_project_godot(text), encoding="utf-8")
     (dest / "override.cfg").unlink(missing_ok=True)
     inj = dest / AUTOLOAD_DIR
@@ -505,6 +516,7 @@ def build_parser():
     p.add_argument("--startup", type=float, default=60, help="seconds to wait for the first frame (default 60)")
     p.add_argument("--keep", action="store_true", help="keep the temporary project copy")
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--log", default=None, help="write all messages to this file, not the screen (for the editor addon)")
     p.add_argument("--version", action="version", version="godot-monkey " + __version__)
     return p
 
@@ -519,6 +531,8 @@ def play_time(text):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.log:
+        sys.stdout = sys.stderr = open(args.log, "w", encoding="utf-8", buffering=1)
     if hasattr(sys.stdout, "reconfigure"):  # a Windows pipe or file may not be able to hold every letter
         sys.stdout.reconfigure(errors="backslashreplace")
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))

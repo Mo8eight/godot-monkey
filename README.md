@@ -47,6 +47,18 @@ python3 -m venv .venv
 
 Then call it by its full path: `/path/to/godot-monkey/.venv/bin/godot-monkey path/to/your/game`. On Windows the folder is `.venv\Scripts`, not `.venv/bin`. We have not tried this install yet.
 
+## In the Godot editor
+
+The folder `addons/godot_monkey` is the whole tool and also an editor addon. You still need Python 3.8 or newer, and the menu item needs Godot 4.2 or newer.
+
+1. Copy `addons/godot_monkey` into the `addons` folder of your project.
+2. Turn on "Godot Monkey" in Project > Project Settings, in the list of plugins.
+3. Read [What it cannot protect](#what-it-cannot-protect), save your work, then choose Project > Tools > Run Godot Monkey.
+
+It plays for 30 seconds without a window and then shows the report. The files are in `.godot/monkey-report` in your project, which Godot does not export. For other settings use the command line. The copy that is played does not contain the addon.
+
+Status: written from the Godot class reference. The menu item has not been run in a real editor yet.
+
 ## Sample output
 
 This is a real run of the command above on the demo game:

@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "addons"))
 
 from godot_monkey import cli  # noqa: E402
 
@@ -509,7 +509,8 @@ if "--import" not in sys.argv:
 
     def test_old_python_is_told_so(self):
         # A pretended version: checks the message, not a real old Python.
-        code = ("import sys, runpy; sys.version_info = (%s, 'final', 0); "
+        # No pathlib, because Python 2 has none: the message must come before anything needs it.
+        code = ("import sys, runpy; sys.modules['pathlib'] = None; sys.version_info = (%s, 'final', 0); "
                 "runpy.run_module('godot_monkey', run_name='__main__')")
         for v, text in (("3, 7, 9", "3.7"), ("2, 7, 18", "2.7")):
             p = subprocess.run([sys.executable, "-c", code % v], cwd=str(ROOT), stderr=subprocess.PIPE, text=True)
@@ -609,14 +610,14 @@ class OtherSystemTests(unittest.TestCase):
                 "sys.exit(cli.main(sys.argv[1:]))\n")
         env = dict(os.environ, TMPDIR=str(self.tmp), TEMP=str(self.tmp), TMP=str(self.tmp))
         done = subprocess.run([sys.executable, "-c", code, str(CLEAN), "--out", str(self.tmp / "o"),
-                               "--godot", sys.executable], cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL,
+                               "--godot", sys.executable], cwd=str(ROOT / "addons"), env=env, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 130)
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_output_in_a_narrow_encoding_does_not_stop_the_tool(self):
         run = "from godot_monkey import cli; cli.main(['nowhere']); print('J\u00f6rg \u6e38\u620f')"
-        done = subprocess.run([sys.executable, "-c", run], cwd=str(ROOT), stdout=subprocess.PIPE,
+        done = subprocess.run([sys.executable, "-c", run], cwd=str(ROOT / "addons"), stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
         self.assertEqual((done.returncode, done.stdout.strip()), (0, b"J\xf6rg \\u6e38\\u620f"))
 

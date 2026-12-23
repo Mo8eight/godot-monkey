@@ -16,6 +16,7 @@ godot-monkey = "godot_monkey.cli:main"
 
 [tool.setuptools]
 packages = ["godot_monkey"]
+package-dir = { godot_monkey = "addons/godot_monkey" }
 
 [tool.setuptools.package-data]
 godot_monkey = ["monkey.gd"]
