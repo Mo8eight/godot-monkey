@@ -2,10 +2,9 @@
 
 **The question, in our words:** The error "previously freed" comes and goes. How do I make it happen again?
 
-People ask it, or something close to it, here:
+Somebody asked it, or something close to it, here:
 
 - [What is the cause of this "Invalid get index… on previously freed instance" error](https://forum.godotengine.org/t/what-is-the-cause-of-this-invalid-get-index-on-previously-freed-instance-error-in-godot/28629)
-- [Occasionally seeing ERROR: Scene instance is missing](https://forum.godotengine.org/t/exporting-2d-game-in-release-only-occasionally-seeing-error-scene-instance-is-missing-causing-crash/121223)
 
 **Status:** this project's tests played this example on Godot 4.8 (macOS, no window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
@@ -50,4 +49,4 @@ Then run the same command again. The finding should be gone.
 
 ## What this does not show
 
-The first thread is from 2018 and Godot 3; the cause is the same. The second is about an exported release build. This tool runs your project with the Godot program you give it, not your exported game. A fault that is only in the export will not show up.
+The thread above is from 2018 and Godot 3, and nobody there confirmed the cause. It shows the question, not this exact fault. This tool runs your project with the Godot program you give it, not your exported game. A fault that is only in the export will not show up.

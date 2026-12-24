@@ -16,7 +16,7 @@ It does run your game's real code, and it is not a sandbox. Read [What it cannot
 
 ## Install and first run
 
-You need Python 3.8 or newer and Godot 4. Tested only on macOS with Godot 4.8. Windows, Linux and C# projects have not been tried. If you try one, please open an issue and say what happened, also if it worked.
+You need Python 3.8 or newer and Godot 4. If your project has no `.godot` folder yet, you need Godot 4.3 or newer, because older versions have no command that only imports. Tested only on macOS with Godot 4.8. Windows, Linux and C# projects have not been tried. If you try one, please open an issue and say what happened, even if it worked.
 
 1. `git clone https://github.com/Mo8eight/godot-monkey` and `cd godot-monkey`.
 2. Tell the tool where Godot is, if it is not found by itself:
@@ -45,7 +45,7 @@ python3 -m venv .venv
 .venv/bin/pip install .
 ```
 
-Then call it by its full path: `/path/to/godot-monkey/.venv/bin/godot-monkey path/to/your/game`. On Windows the folder is `.venv\Scripts`, not `.venv/bin`. We have not tried this install yet.
+Then call it by its full path: `/path/to/godot-monkey/.venv/bin/godot-monkey path/to/your/game`. On Windows the folder is `.venv\Scripts`, not `.venv/bin`. Tried on macOS only.
 
 ## In the Godot editor
 
@@ -57,7 +57,7 @@ The folder `addons/godot_monkey` is the whole tool and also an editor addon. You
 
 It plays for 30 seconds without a window and then shows the report. The files are in `.godot/monkey-report` in your project, which Godot does not export. For other settings use the command line. The copy that is played does not contain the addon.
 
-Status: written from the Godot class reference. The menu item has not been run in a real editor yet.
+Status: a test runs the menu item in the real Godot 4.8 editor on macOS, without a window. Nobody has clicked it by hand yet.
 
 ## Sample output
 
@@ -119,7 +119,7 @@ python3 -m unittest discover -s tests -v
 
 The tests that start Godot are skipped if Godot is not found. All tests take a few minutes.
 
-Some tests imitate Windows and Linux behaviour on any system. They do not show that the tool works there. `.github/workflows/test.yml` runs the tests on Linux, Windows and macOS when it is started by hand. It has not been run yet.
+Some tests imitate Windows and Linux behavior on any system. They do not show that the tool works there. `.github/workflows/test.yml` runs the tests on Linux, Windows and macOS when it is started by hand. It has not been run yet.
 
 ## What it cannot protect
 
@@ -147,6 +147,6 @@ If your project has no `.godot` folder, every run imports it again, because the 
 
 Most of this code and text was written with Claude, an AI model.
 
-## Licence
+## License
 
 MIT. See LICENSE.

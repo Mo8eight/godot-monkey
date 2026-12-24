@@ -7,7 +7,7 @@ People ask it, or something close to it, here:
 - [Get_tree().pause](https://forum.godotengine.org/t/get-tree-pause/63081)
 - [Can't unpause game even with process mode](https://forum.godotengine.org/t/cant-unpause-game-even-with-process-mode/144658)
 
-**Status:** nobody has run this example yet. What you read below comes from the code of this tool and of Godot 4.8, not from a run.
+**Status:** this project's tests played this example on Godot 4.8 (macOS, with a window): the planted fault was found, and the fix on this page cleared it. Other systems have not been tried.
 
 ## The planted fault
 
