@@ -456,7 +456,7 @@ class StopTests(unittest.TestCase):
         tool = subprocess.Popen(
             [sys.executable, "-m", "godot_monkey", str(CLEAN), "--hang", "50", "--out", str(self.tmp / "o")],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+            preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)])
         self.addCleanup(tool.stdout.close)
         self.addCleanup(tool.kill)
         return tool
@@ -467,7 +467,7 @@ class StopTests(unittest.TestCase):
 
     def test_stopping_the_tool_stops_the_game_and_cleans_up(self):
         for mode, sig in (("import", signal.SIGINT), ("play", signal.SIGINT),
-                          ("play", signal.SIGTERM), ("play", signal.SIGHUP)):
+                          ("play", signal.SIGTERM), ("play", signal.SIGHUP), ("play", signal.SIGQUIT)):
             with self.subTest(mode=mode, sig=sig):
                 tool = self.start(mode)
                 for _ in range(200):

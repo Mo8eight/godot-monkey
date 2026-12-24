@@ -583,8 +583,8 @@ def main(argv=None):
         return 2
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 2**31)
     run = Run()
-    # Closing the terminal or `kill` must clean up like Ctrl-C does. An ignored signal (nohup) stays ignored.
-    stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, n)]
+    # Closing the terminal, Ctrl-\ or `kill` must clean up like Ctrl-C does. An ignored signal (nohup) stays ignored.
+    stops = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP", "SIGQUIT", "SIGBREAK") if hasattr(signal, n)]
     stops = [s for s in stops if signal.getsignal(s) == signal.SIG_DFL]
     for s in stops:
         signal.signal(s, signal.default_int_handler)
