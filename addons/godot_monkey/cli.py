@@ -143,8 +143,10 @@ USER_DIR_PREFIX = "godot-monkey-"
 
 
 # project_settings_override names a second settings file that could move user:// back.
+# disable_stdout and disable_stderr would hide every error from us, and the run would look clean.
 USER_DIR_KEYS = re.compile(
-    r'\s*"?(application/)?config/(use_custom_user_dir|custom_user_dir_name|project_settings_override)\b')
+    r'\s*"?(application/)?(config/(use_custom_user_dir|custom_user_dir_name|project_settings_override)'
+    r'|run/disable_std(out|err))\b')
 
 
 def isolate_user_dir(text, name):

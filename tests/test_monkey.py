@@ -311,6 +311,11 @@ class SaveSafetyTests(unittest.TestCase):
             out = cli.isolate_user_dir("[application]\n" + line + "\n", "godot-monkey-abc")
             self.assertNotIn(line, out)
 
+    def test_settings_that_hide_errors_are_dropped(self):
+        for line in ("run/disable_stderr=true", "run/disable_stdout=true", "run/disable_stderr.debug=true"):
+            out = cli.isolate_user_dir("[application]\n" + line + "\n", "godot-monkey-abc")
+            self.assertNotIn("disable_std", out)
+
     def test_only_this_runs_folder_is_removed(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(cli, "data_dir", return_value=Path(d)):
             folders = [Path(d) / n for n in ("godot-monkey-abc", "godot-monkey-other", "My Game")]
