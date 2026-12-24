@@ -543,8 +543,8 @@ def build_parser():
     p.add_argument("--hang", type=play_time, default=5, help="seconds without a frame that count as a hang (default 5)")
     p.add_argument("--stuck", type=play_time, default=10,
                    help="seconds without screen change that count as stuck, window mode only (default 10)")
-    p.add_argument("--interval", type=int, default=50, help="milliseconds between inputs (default 50)")
-    p.add_argument("--steps", type=int, default=0, help="stop after this many inputs (default: use --seconds)")
+    p.add_argument("--interval", type=count, default=50, help="milliseconds between inputs (default 50)")
+    p.add_argument("--steps", type=count, default=0, help="stop after this many inputs (default: use --seconds)")
     p.add_argument("--window", action="store_true", help="open a real window instead of --headless")
     p.add_argument("--out", default="monkey-report", help="folder for report.md, report.json and godot.log (default monkey-report)")
     p.add_argument("--godot", default=None, help="the Godot 4 program (or Godot.app). If it cannot be used, no other is tried")
@@ -554,6 +554,14 @@ def build_parser():
     p.add_argument("--log", default=None, help="write all messages to this new file, not the screen (for the editor addon)")
     p.add_argument("--version", action="version", version="godot-monkey " + __version__)
     return p
+
+
+def count(text):
+    """--steps and --interval: a number below 0 would be ignored without a word."""
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more, not %s" % text)
+    return value
 
 
 def play_time(text):

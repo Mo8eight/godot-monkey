@@ -707,6 +707,12 @@ if "--import" not in sys.argv:
                 self.assertEqual(code, 2, option + bad)
                 self.assertIn("must be 1 or more, not " + bad, out)
 
+    def test_a_count_below_zero_is_refused(self):
+        for option in ("--steps", "--interval"):
+            code, out = self.tool(DEMO, "--godot", self.good, option + "=-5")
+            self.assertEqual(code, 2, option)
+            self.assertIn("must be 0 or more, not -5", out)
+
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read anything")
     def test_a_project_that_may_not_be_read_is_refused(self):
         game = make_project(self.tmp / "closed" / "game")
