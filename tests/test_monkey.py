@@ -658,6 +658,15 @@ if "--import" not in sys.argv:
                 self.assertEqual(code, 2, option + bad)
                 self.assertIn("must be 1 or more, not " + bad, out)
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read anything")
+    def test_a_project_that_may_not_be_read_is_refused(self):
+        game = make_project(self.tmp / "closed" / "game")
+        self.addCleanup(game.parent.chmod, 0o755)
+        game.parent.chmod(0)
+        for bad in (game, "a" * 300):
+            code, out = self.tool(bad, "--godot", self.good)
+            self.assertEqual((code, len(out.splitlines())), (2, 1), out)
+
     def test_output_has_the_order_shown_in_the_readme(self):
         code, out = self.tool(DEMO, "--godot", self.good, "--seed", "1")
         starts = [x.split(" ")[0] for x in out.splitlines()]

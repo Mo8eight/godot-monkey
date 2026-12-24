@@ -570,7 +570,10 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="backslashreplace")
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
     project = Path(args.project)
-    problem = project_problem(project)
+    try:
+        problem = project_problem(project)
+    except OSError as e:  # no permission, or a name that is too long
+        problem = "cannot open %s: %s" % (project, e.strerror)
     godot = None if problem else find_godot(args.godot)
     if not problem and not godot:
         problem = no_godot_message(args.godot)
