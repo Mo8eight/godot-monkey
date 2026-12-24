@@ -109,12 +109,18 @@ def project_problem(project):
         return "no project.godot in %s. %s" % (
             project, "Did you mean %s ?" % below[0].parent if below else "Give the folder that holds it")
     try:
-        m = re.search(r"^\s*config_version\s*=\s*(\d+)", pg.read_text(encoding="utf-8", errors="replace"), re.M)
+        text = pg.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None  # the copy will say why it cannot be read
+    m = re.search(r"^\s*config_version\s*=\s*(\d+)", text, re.M)
     if m and int(m.group(1)) < 5:  # 5 is Godot 4
         return ("%s is a project for Godot 3 or older (config_version=%s). godot-monkey needs a Godot 4 project. "
                 "Convert a copy of it with Godot 4 first" % (project, m.group(1)))
+    if "\ufffd" in text:
+        return None  # not UTF-8: the copy will say so
+    if not re.search(r'^\s*"?(application/)?run/main_scene(\.\w+)?"?\s*=\s*"[^"]', text, re.M):
+        return ("%s has no main scene, so there is no game to start. "
+                "Set one in Godot: Project > Project Settings > Application > Run" % project)
     return None
 
 

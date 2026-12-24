@@ -348,6 +348,18 @@ def make_project(folder):
     return Path(folder)
 
 
+class MainSceneTests(unittest.TestCase):
+    def test_a_project_without_a_main_scene_is_refused_with_a_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            pg = Path(d) / "project.godot"
+            for bad in ("", '[application]\nconfig/name="x"\n', '[application]\nrun/main_scene=""\n'):
+                pg.write_text("config_version=5\n" + bad, encoding="utf-8")
+                self.assertIn("no main scene", cli.project_problem(Path(d)))
+            for good in ('run/main_scene="res://a.tscn"', 'run/main_scene="uid://abc"', 'run/main_scene.macos="res://a.tscn"'):
+                pg.write_text("config_version=5\n[application]\n" + good + "\n", encoding="utf-8")
+                self.assertIsNone(cli.project_problem(Path(d)))
+
+
 class CopyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="gm-test-"))
