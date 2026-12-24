@@ -148,6 +148,15 @@ class UnitTests(unittest.TestCase):
             res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
             self.assertEqual((res["steps"], len(res["findings"])), (4, 2))
 
+    def test_what_a_game_prints_is_not_a_load_failure(self):
+        run = cli.Run()
+        run.t0 -= 5
+        run.started, run.last_beat = True, time.monotonic()
+        run.lines = [(0.1, "Cannot load cloud save, starting a new game")]
+        proc = mock.Mock()
+        proc.poll.side_effect = [None, 0]
+        self.assertIsNone(cli.watch(proc, run, cli.build_parser().parse_args(["x"])))
+
     def test_stuck_screen_only_with_pixels(self):
         args = cli.build_parser().parse_args(["x", "--stuck", "5"])
         for sig, expect in (("pixels", True), ("tree", False)):

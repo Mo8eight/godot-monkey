@@ -320,8 +320,8 @@ def watch(proc, run, args):
         now = time.monotonic()
         with run.lock:
             started, last, ended = run.started, run.last_beat, run.ended
-            # not our own lines: they hold button texts, and a button may say "Cannot load"
-            fail_times = [t for t, x in run.lines if LOAD_FAIL_RE.search(x) and not x.startswith("MONKEY_")]
+            # only error lines: a game may print "Cannot load", and so may a button text in our own lines
+            fail_times = [t for t, x in run.lines if ERROR_RE.match(x) and LOAD_FAIL_RE.search(x)]
         # A script that fails to load never gets better, and Godot may still
         # exit 0. Give the game 3 s to print the rest, then stop.
         if fail_times and now - run.t0 - fail_times[0] > 3 and not ended:
