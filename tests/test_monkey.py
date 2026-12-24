@@ -651,6 +651,13 @@ if "--import" not in sys.argv:
         self.assertIn("No input was sent", out)
         self.assertIn("Result: **no input**", (self.tmp / "o" / "report.md").read_text())
 
+    def test_limits_that_are_no_real_time_are_refused(self):
+        for option in ("--hang", "--startup", "--stuck"):  # with nan a frozen game was never stopped
+            for bad in ("nan", "inf", "0", "-1"):
+                code, out = self.tool(DEMO, "--godot", self.good, option + "=" + bad)
+                self.assertEqual(code, 2, option + bad)
+                self.assertIn("must be 1 or more, not " + bad, out)
+
     def test_output_has_the_order_shown_in_the_readme(self):
         code, out = self.tool(DEMO, "--godot", self.good, "--seed", "1")
         starts = [x.split(" ")[0] for x in out.splitlines()]
