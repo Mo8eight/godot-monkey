@@ -93,7 +93,7 @@ More small projects, one per question (a freeze, a double click, a stuck pause a
 
 `--help` lists the rest.
 
-Exit code: 0 clean, 1 problems found, 2 no full test (no usable Godot 4, no Godot 4 project, a Python that is too old, wrong option, the project could not be copied, `--out` holds other files or cannot be written, game never started, or the game quit by itself early with no problems seen), 130 stopped by Ctrl-C or `kill`.
+Exit code: 0 clean, 1 problems found, 2 no full test (no usable Godot 4, no Godot 4 project, a Python that is too old, wrong option, the project could not be copied, `--out` holds other files or cannot be written, game never started, no input was sent, or the game quit by itself early with no problems seen), 130 stopped by Ctrl-C or `kill`.
 
 ## The random seed
 

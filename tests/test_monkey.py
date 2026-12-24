@@ -643,6 +643,14 @@ if "--import" not in sys.argv:
             self.assertEqual(code, 2)
             self.assertIn("must be 1 or more, not " + bad, out)
 
+    def test_a_run_without_any_input_is_not_clean(self):
+        idle = self.fake("idle", "4.8.stable.stand-in")
+        idle.write_text(idle.read_text().replace("steps=7", "steps=0"))
+        code, out = self.tool(DEMO, "--godot", idle)
+        self.assertEqual(code, 2, out)
+        self.assertIn("No input was sent", out)
+        self.assertIn("Result: **no input**", (self.tmp / "o" / "report.md").read_text())
+
     def test_output_has_the_order_shown_in_the_readme(self):
         code, out = self.tool(DEMO, "--godot", self.good, "--seed", "1")
         starts = [x.split(" ")[0] for x in out.splitlines()]

@@ -633,6 +633,9 @@ def main(argv=None):
     note = ""
     if result["game_quit_early"]:
         note = "The game quit by itself before the time was up, so the run is not a full test."
+    no_input = result["finished_normally"] and not result["steps"]
+    if no_input:
+        note = "No input was sent before the time was up, so this is not a test. Use a higher --seconds."
     data = {
         "tool": "godot-monkey " + __version__,
         "project": Path(os.path.abspath(project)).name or str(project),
@@ -643,7 +646,8 @@ def main(argv=None):
         "steps": result["steps"],
         "stuck_longest_s": result["stuck_longest_s"],
         "stuck_basis": result["stuck_basis"],
-        "status": "problems found" if problems else "quit early" if result["game_quit_early"] else "clean",
+        "status": "problems found" if problems else "quit early" if result["game_quit_early"]
+                  else "no input" if no_input else "clean",
         "note": note,
         "findings": result["findings"],
         "inputs": result["inputs"][:200],
@@ -660,7 +664,7 @@ def main(argv=None):
         len(data["findings"]), data["steps"], data["stuck_longest_s"], where))
     if note:
         print("note: %s" % note)
-    return 1 if problems else 2 if result["game_quit_early"] or where.startswith("No") else 0
+    return 1 if problems else 2 if result["game_quit_early"] or no_input or where.startswith("No") else 0
 
 
 if __name__ == "__main__":

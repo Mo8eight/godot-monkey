@@ -17,6 +17,7 @@ A run that you stop with Ctrl-C writes no report. Neither does a game that never
 | **clean** | 0 | Nothing broke in this run. It does not mean the game has no bugs: another seed presses other things. |
 | **problems found** | 1 | At least one finding. |
 | **quit early** | 2 | The game closed itself before the time was up, for example through a Quit button, and nothing broke until then. Not a full test. |
+| **no input** | 2 | The time was up before the first input, for example with a short `--seconds` and a slow first frame. Not a test. |
 
 If there are findings, the result is "problems found", also when the game quit early.
 
