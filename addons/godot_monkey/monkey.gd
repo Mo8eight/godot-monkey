@@ -24,6 +24,15 @@ var queue: Array = []
 var emulate_mouse := true
 
 
+# Without a window Godot gives the game a screen of 64 x 64. A project with no stretch mode (the
+# default) would then have nearly all its buttons off the screen. This runs before the game starts.
+func _enter_tree() -> void:
+	if DisplayServer.get_name() == "headless":
+		get_tree().root.size = Vector2i(
+			ProjectSettings.get_setting("display/window/size/viewport_width"),
+			ProjectSettings.get_setting("display/window/size/viewport_height"))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var f := FileAccess.open(CONFIG_PATH, FileAccess.READ)
@@ -210,8 +219,8 @@ func _queue_click(p: Vector2) -> void:
 
 
 # Pointer events go straight into the root viewport in game coordinates.
-# Headless has a tiny fake window, and window coordinates would be rescaled
-# by the project's stretch settings, so taps would land in the wrong place.
+# Window coordinates would be rescaled by the project's stretch settings,
+# so taps would land in the wrong place.
 func _send(e: InputEvent) -> void:
 	get_viewport().push_input(e, true)
 

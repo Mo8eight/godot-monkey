@@ -139,7 +139,7 @@ It plays at random, so it finds crashes and errors, not wrong game rules.
 
 If the game quits by itself, for example because a Quit button was pressed, the run ends early and is reported as "quit early", not as clean.
 
-The default mode has no screen, so it can miss drawing and shader errors. Use `--window` for those.
+The default mode has no screen, so it can miss drawing and shader errors. The game is told that its screen has the size set in your project. Use `--window` for those.
 
 If your project has no `.godot` folder, every run imports it again, because the copy is thrown away.
 

@@ -288,6 +288,20 @@ class GodotTests(unittest.TestCase):
         _, rep = run_tool(DEMO, Path(self.tmp) / "o", "--seed", "1", "--seconds", "4")
         self.assertTrue([x for x in rep["inputs"] if x.endswith('"Save"')], rep["inputs"])
 
+    def test_a_project_without_stretch_is_played_at_its_own_size(self):
+        # A new Godot project has no stretch mode. Without a window its screen was 64 x 64: no far button was ever hit.
+        proj = make_project(Path(self.tmp) / "plain")
+        pg = proj / "project.godot"
+        pg.write_text(re.sub(r"window/.*\n", "", pg.read_text()))
+        self.assertNotIn("stretch", pg.read_text())
+        (proj / "main.gd").write_text(
+            "extends Control\nfunc _ready() -> void:\n\tprint(\"SCREEN \", get_viewport_rect().size)\n\tvar b := Button.new()\n"
+            "\tb.position = Vector2(900, 500)\n\tb.text = \"Far\"\n\tb.pressed.connect(_far)\n\tadd_child(b)\n"
+            "func _far() -> void:\n\tvar n: Node = null\n\tn.get_name()\n")
+        code, rep = run_tool(proj, Path(self.tmp) / "o", "--seed", "1", "--seconds", "15")
+        self.assertIn("SCREEN (1152", (Path(self.tmp) / "o" / "godot.log").read_text())
+        self.assertEqual((code, [f["type"] for f in rep["findings"]][:1]), (1, ["script error"]))
+
     def test_broken_script_stops_early_and_exits_1(self):
         proj = Path(self.tmp) / "broken"
         shutil.copytree(CLEAN, proj)
