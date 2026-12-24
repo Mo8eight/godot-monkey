@@ -22,6 +22,8 @@ ERROR_RE = re.compile(
     r"^(SCRIPT ERROR|USER SCRIPT ERROR|ERROR|USER ERROR|SHADER ERROR|Parse Error|FATAL)\b[: ]"
 )
 LOAD_FAIL_RE = re.compile(r"Failed to load script|Parse Error|Cannot load|Failed loading resource")
+# A game that prints without a line end (printraw) leaves its text in front of the next line.
+GLUED_RE = re.compile(r"MONKEY_(START|BEAT|INPUT|END) |(USER )?SCRIPT ERROR: |SHADER ERROR: ")
 CRASH_RE = re.compile(r"handle_crash|Program crashed|CrashHandlerException")
 
 
@@ -262,7 +264,11 @@ class Run:
         for raw in iter(stream.readline, ""):
             text = raw.rstrip("\n")
             now = time.monotonic()
+            glued = None if text.startswith("MONKEY_") or ERROR_RE.match(text) else GLUED_RE.search(text)
             with self.lock:
+                if glued and glued.start():
+                    self.lines.append((now - self.t0, text[:glued.start()]))
+                    text = text[glued.start():]
                 self.lines.append((now - self.t0, text))
                 if text.startswith("MONKEY_START"):
                     self.started = True

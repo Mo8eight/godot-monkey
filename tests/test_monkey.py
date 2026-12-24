@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import os
 import re
@@ -147,6 +148,18 @@ class UnitTests(unittest.TestCase):
             run.lines = [(0.1, "MONKEY_INPUT 4 tap 1.0 2.0"), (0.2, "SCRIPT ERROR: x"), (0.3, cut)]
             res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
             self.assertEqual((res["steps"], len(res["findings"])), (4, 2))
+
+    def test_text_without_a_line_end_hides_nothing(self):
+        # printraw("Loading..") puts the next line, ours or an error, on the same line
+        run = cli.Run()
+        run.feed(io.StringIO("Loading..MONKEY_START seed=1 display=headless signature=tree\n"
+                             "MONKEY_INPUT 1 press \"SCRIPT ERROR: no\"\n"
+                             "50%SCRIPT ERROR: x\n   at: f (res://a.gd:1)\n.USER SCRIPT ERROR: y\n"
+                             "..MONKEY_END steps=1 stuck_ms=0\n"))
+        self.assertEqual((run.started, run.ended), (True, True))
+        res = cli.analyse(run, 0, None, "/tmp/none", cli.build_parser().parse_args(["x"]), False)
+        self.assertEqual([f["message"].split("\n")[0] for f in res["findings"]],
+                         ["SCRIPT ERROR: x", "USER SCRIPT ERROR: y"])
 
     def test_what_a_game_prints_is_not_a_load_failure(self):
         run = cli.Run()

@@ -141,6 +141,8 @@ If the game quits by itself, for example because a Quit button was pressed, the 
 
 The default mode has no screen, so it can miss drawing and shader errors. The game is told that its screen has the size set in your project. Use `--window` for those.
 
+An engine error that Godot prints on the same line as text from your game (`printraw` without a line end) is missed. Script errors are found there.
+
 If your project has no `.godot` folder, every run imports it again, because the copy is thrown away.
 
 ## How it was made
