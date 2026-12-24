@@ -140,6 +140,14 @@ class UnitTests(unittest.TestCase):
             proc.poll.side_effect = [None, 0]  # runs for one more look, then ends
             self.assertEqual(cli.watch(proc, run, args), expect)
 
+    def test_a_cut_off_input_line_is_skipped(self):
+        for cut in ("MONKEY_INPUT", "MONKEY_INPUT ", "MONKEY_INPUT x"):
+            run = cli.Run()
+            run.started = True
+            run.lines = [(0.1, "MONKEY_INPUT 4 tap 1.0 2.0"), (0.2, "SCRIPT ERROR: x"), (0.3, cut)]
+            res = cli.analyse(run, -9, "hang", "/tmp/none", cli.build_parser().parse_args(["x"]), False)
+            self.assertEqual((res["steps"], len(res["findings"])), (4, 2))
+
     def test_stuck_screen_only_with_pixels(self):
         args = cli.build_parser().parse_args(["x", "--stuck", "5"])
         for sig, expect in (("pixels", True), ("tree", False)):

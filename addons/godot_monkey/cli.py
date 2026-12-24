@@ -399,7 +399,7 @@ def analyse(run, returncode, killed, proj, args, window):
     while i < len(lines):
         t, text = lines[i]
         text = clean_text(text, proj, saves)
-        if text.startswith("MONKEY_INPUT"):
+        if re.match(r"MONKEY_INPUT \d+\b", text):  # a killed game can leave half a line
             parts = text.split(" ", 2)
             step = int(parts[1])
             steps = max(steps, step)
