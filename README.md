@@ -128,7 +128,7 @@ Some tests imitate Windows and Linux behaviour on any system. They do not show t
 - **Programs your game starts.** One started with `OS.create_process` can keep running after the test. The tool says so if that program still holds the game's output.
 - **A forced kill.** `kill -9`, "End task" on Windows, a crash of the tool or a power cut leaves the temporary copy, the save folder and maybe the game behind. All folder names start with `godot-monkey-`: look in your temp folder and, for saves, `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%APPDATA%` (Windows).
 - **Disk space.** The whole project is copied, and so is everything its links point to. Links that lead back to a folder above them are skipped. `.git` and `monkey-report` folders are left out.
-- **Settings in `override.cfg` or `project_settings_override`.** The copy ignores both, because they can move `user://` back to the real folder.
+- **Settings in `override.cfg`, `project.binary` or `project_settings_override`.** The copy ignores all three, because they can move `user://` back to the real folder.
 - **C# games.** Not tried. The tool does not build C#, and .NET code that asks the system for a save folder gets the real one.
 
 If a folder could not be deleted, the tool prints its path.

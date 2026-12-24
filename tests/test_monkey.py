@@ -359,6 +359,12 @@ class CopyTests(unittest.TestCase):
         self.work.mkdir(parents=True)
         return cli.make_copy(self.proj, self.work, 1, cli.build_parser().parse_args(["x"]))
 
+    def test_project_binary_is_not_copied(self):
+        # Godot reads project.binary before project.godot: with it, user:// would be the real save folder
+        (self.proj / "project.binary").write_bytes(b"ECFG")
+        self.assertFalse((self.copy() / "project.binary").exists())
+        self.assertTrue((self.proj / "project.binary").exists())
+
     @unittest.skipIf(os.name == "nt", "needs links")
     def test_links_become_plain_copies_and_loops_are_skipped(self):
         shared = self.tmp / "shared"

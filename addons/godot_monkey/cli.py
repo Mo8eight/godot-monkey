@@ -223,6 +223,8 @@ def make_copy(project, workdir, seed, args):
     text = remove_own_addon(text, dest)
     pg.write_text(patch_project_godot(text), encoding="utf-8")
     (dest / "override.cfg").unlink(missing_ok=True)
+    # Godot reads this one first and then ignores project.godot, with our save folder and our script in it.
+    (dest / "project.binary").unlink(missing_ok=True)
     inj = dest / AUTOLOAD_DIR
     inj.mkdir(exist_ok=True)
     shutil.copy(Path(__file__).with_name("monkey.gd"), inj / "monkey.gd")
