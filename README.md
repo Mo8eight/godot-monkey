@@ -24,7 +24,7 @@ You need Python 3.8 or newer and Godot 4. If your project has no `.godot` folder
    It looks at `--godot`, then `GODOT`, then `godot` on your PATH, then `/Applications/Godot.app` on macOS. If you set `--godot` or `GODOT` and it cannot be used, the tool stops and says why. It does not try another Godot.
    On Windows, use `$env:GODOT = "C:\path\to\Godot.exe"` in PowerShell, and `py` in place of `python3` below.
    With Godot from Flatpak on Linux, also set `TMPDIR` to a folder in your home: Flatpak hides `/tmp`, where the copy would go.
-3. Stay in the `godot-monkey` folder and run it on the demo game. Godot imports the project first. Two runs on our Mac took about 21 and 90 seconds in all:
+3. Stay in the `godot-monkey` folder and run it on the demo game. Godot imports the project first:
 
 ```
 python3 -m godot_monkey examples/demo --seconds 20 --seed 1
@@ -139,7 +139,7 @@ It plays at random, so it finds crashes and errors, not wrong game rules.
 
 If the game quits by itself, for example because a Quit button was pressed, the run ends early and is reported as "quit early", not as clean.
 
-The default mode has no screen, so it can miss drawing and shader errors. The game is told that its screen has the size set in your project. Use `--window` for those.
+The default mode has no screen, so it can miss drawing and shader errors. Use `--window` for those. The game is told that its screen has the size set in your project.
 
 An engine error that Godot prints on the same line as text from your game (`printraw` without a line end) is missed. Script errors are found there.
 
