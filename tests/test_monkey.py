@@ -493,6 +493,9 @@ class OutTests(unittest.TestCase):
             d = Path(d)
             self.assertIsNone(cli.out_problem(d / "new"))
             self.assertIsNone(cli.out_problem(d))
+            for long in ("a" * 300, "new/" + "a" * 300, "a" * 300 + "/new", "/".join(["a" * 200] * 30)):
+                self.assertIn("name is too long", cli.out_problem(d / long) or "")
+                self.assertIn("name is too long", cli.out_problem(long) or "")
             (d / "report.md").write_text("my notes")
             self.assertIn("not a godot-monkey report", cli.out_problem(d))
             self.assertIn("not a folder", cli.out_problem(d / "report.md"))

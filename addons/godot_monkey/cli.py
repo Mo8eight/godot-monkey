@@ -1,5 +1,6 @@
 """godot-monkey: send random input to a Godot 4 project and report what breaks."""
 import argparse
+import errno
 import json
 import os
 import random
@@ -528,6 +529,13 @@ def out_problem(outdir):
         return "cannot use --out %s: %s is not a folder" % (outdir, near)
     if not os.access(near, os.W_OK | os.X_OK):
         return "cannot use --out %s: no permission to write in %s. Choose another --out" % (outdir, near)
+    missing = outdir.parts[len(near.parts):]
+    for path in [outdir / "report.json"] + [near / name for name in missing]:
+        try:  # mkdir would only fail after the whole game was played
+            os.lstat(path)
+        except OSError as e:
+            if e.errno == errno.ENAMETOOLONG:
+                return "cannot use --out %s: the name is too long. Choose another --out" % outdir
     there = [outdir / n for n in ("report.json", "report.md", "godot.log") if os.path.lexists(outdir / n)]
     try:
         ours = not there or json.loads(
