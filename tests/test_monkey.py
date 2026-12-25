@@ -131,8 +131,14 @@ class UnitTests(unittest.TestCase):
             run = cli.Run()
             run.feed(io.StringIO(before + "MONKEY_USERDIR /mnt/jane-doe/custom/godot-monkey-abc\n"))
             self.assertEqual(run.lines[0][1], before)
-            log = [cli.clean_text(x, "/tmp/none", cli.save_parents(run.lines)) for _t, x in run.lines]
-            self.assertEqual(log[1], "MONKEY_USERDIR <saves>/godot-monkey-abc")
+            clean = cli.cleaner("/tmp/none", cli.save_parents(run.lines))
+            self.assertEqual(clean(run.lines[1][1]), "MONKEY_USERDIR <saves>/godot-monkey-abc")
+
+    def test_a_long_log_does_not_look_up_the_same_path_again(self):
+        real = os.path.realpath
+        with mock.patch("os.path.realpath", side_effect=real) as looked_up:
+            self.findings("tick\n" * 1000)
+        self.assertLess(looked_up.call_count, 10)
 
     def test_a_save_folder_near_the_top_does_not_garble_the_log(self):
         with mock.patch.object(cli, "data_dir", return_value=Path("/")):
@@ -858,11 +864,11 @@ class OtherSystemTests(unittest.TestCase):
     def test_paths_with_forward_slashes_are_shortened(self):
         proj = r"C:\Users\Someone\AppData\Local\Temp\godot-monkey-abc\project"
         for path in (proj, proj.replace("\\", "/")):
-            self.assertEqual(cli.clean_text("ERROR: " + path + " x", proj), "ERROR: <project> x")
+            self.assertEqual(cli.cleaner(proj)("ERROR: " + path + " x"), "ERROR: <project> x")
 
     def test_resolved_path_is_shortened_whole(self):
         with mock.patch("os.path.realpath", return_value="/private/tmp/p"):
-            self.assertEqual(cli.clean_text("at /private/tmp/p/a.gd", "/tmp/p"), "at <project>/a.gd")
+            self.assertEqual(cli.cleaner("/tmp/p")("at /private/tmp/p/a.gd"), "at <project>/a.gd")
 
     def test_windows_crash_code_is_a_crash(self):
         run = cli.Run()

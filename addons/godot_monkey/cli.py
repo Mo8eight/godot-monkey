@@ -411,14 +411,19 @@ def save_parents(lines):
     return [str(p) for p in paths if len(p.parts) > 2]  # never "/" or "/x", which are in every other path
 
 
-def clean_text(text, proj, saves=()):
+def cleaner(proj, saves=()):
+    """Return a function that hides these paths in a text. The real paths are looked up once, not for every line."""
     names = {str(proj): "<project>", os.path.realpath(str(proj)): "<project>"}
     for path in saves:
         names[path] = names[os.path.realpath(path)] = "<saves>"
     # longest first, because one path can be the end of the other; Godot prints "/" on Windows too
-    for path in sorted(names, key=len, reverse=True):
-        text = text.replace(path, names[path]).replace(path.replace("\\", "/"), names[path])
-    return text
+    swaps = [(p, names[path]) for path in sorted(names, key=len, reverse=True) for p in (path, path.replace("\\", "/"))]
+
+    def clean(text):
+        for path, name in swaps:
+            text = text.replace(path, name)
+        return text
+    return clean
 
 
 def analyse(run, returncode, killed, proj, args, window):
@@ -442,11 +447,11 @@ def analyse(run, returncode, killed, proj, args, window):
     display = None
     sig = None
     lines = run.lines
-    saves = save_parents(lines)
+    clean = cleaner(proj, save_parents(lines))
     i = 0
     while i < len(lines):
         t, text = lines[i]
-        text = clean_text(text, proj, saves)
+        text = clean(text)
         if re.match(r"MONKEY_INPUT \d+\b", text):  # a killed game can leave half a line
             parts = text.split(" ", 2)
             step = int(parts[1])
@@ -471,7 +476,7 @@ def analyse(run, returncode, killed, proj, args, window):
             msg = text
             j = i + 1
             while j < len(lines) and lines[j][1].startswith("   "):
-                extra = clean_text(lines[j][1], proj, saves)
+                extra = clean(lines[j][1])
                 if AUTOLOAD_DIR not in extra:  # hide the monkey's own stack frames
                     msg += "\n" + extra
                 j += 1
@@ -670,8 +675,8 @@ def main(argv=None):
         rc, killed = run_godot(godot, proj, args, run)
         played_s = time.monotonic() - started_at
         result = analyse(run, rc, killed, proj, args, args.window)
-        saves = save_parents(run.lines)
-        raw_log = "\n".join("%7.2f %s" % (t, clean_text(x, proj, saves)) for t, x in run.lines) + "\n"
+        clean = cleaner(proj, save_parents(run.lines))
+        raw_log = "\n".join("%7.2f %s" % (t, clean(x)) for t, x in run.lines) + "\n"
     except KeyboardInterrupt:
         print("godot-monkey: stopped, no report written.", file=sys.stderr)
         return 130
