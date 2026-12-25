@@ -126,6 +126,14 @@ class UnitTests(unittest.TestCase):
             self.assertEqual(res["findings"][0]["message"],
                              "SCRIPT ERROR: cannot open <saves>/godot-monkey-abc/a.dat\n          at: f (<saves>/b.gd:1)")
 
+    def test_the_save_path_is_hidden_after_text_without_a_line_end(self):
+        for before in ("Loading..", "ERROR: no save yet "):
+            run = cli.Run()
+            run.feed(io.StringIO(before + "MONKEY_USERDIR /mnt/jane-doe/custom/godot-monkey-abc\n"))
+            self.assertEqual(run.lines[0][1], before)
+            log = [cli.clean_text(x, "/tmp/none", cli.save_parents(run.lines)) for _t, x in run.lines]
+            self.assertEqual(log[1], "MONKEY_USERDIR <saves>/godot-monkey-abc")
+
     def test_a_save_folder_near_the_top_does_not_garble_the_log(self):
         with mock.patch.object(cli, "data_dir", return_value=Path("/")):
             self.assertEqual(cli.save_parents([(0, "MONKEY_USERDIR /x"), (0, "MONKEY_USERDIR ")]), [])

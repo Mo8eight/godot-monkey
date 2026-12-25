@@ -24,7 +24,7 @@ ERROR_RE = re.compile(
 )
 LOAD_FAIL_RE = re.compile(r"Failed to load script|Parse Error|Cannot load|Failed loading resource")
 # A game that prints without a line end (printraw) leaves its text in front of the next line.
-GLUED_RE = re.compile(r"MONKEY_(START|BEAT|INPUT|END) ")
+GLUED_RE = re.compile(r"MONKEY_(USERDIR|START|BEAT|INPUT|END) ")
 # The same words can be the game's own text, so an error only counts once Godot's "at:" line follows it.
 GLUED_ERROR_RE = re.compile(r"(USER )?(SCRIPT|SHADER) ERROR: ")
 OTHER_HEAD_RE = re.compile(r"WARNING: |(?<!SCRIPT )(?<!SHADER )ERROR: ")
@@ -297,7 +297,7 @@ class Run:
         for raw in iter(stream.readline, ""):
             text = raw.rstrip("\n")
             now = time.monotonic()
-            glued = None if text.startswith("MONKEY_") or ERROR_RE.match(text) else GLUED_RE.search(text)
+            glued = None if text.startswith("MONKEY_") else GLUED_RE.search(text)
             with self.lock:
                 if glued and glued.start():
                     self.lines.append((now - self.t0, text[:glued.start()]))
