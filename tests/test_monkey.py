@@ -192,6 +192,19 @@ class UnitTests(unittest.TestCase):
                     found = self.findings(before + "SCRIPT ERROR: " + message + at)
                     self.assertEqual(found, [("script error", "SCRIPT ERROR: " + message.split("\n")[0])])
 
+    def test_one_crash_is_one_finding(self):
+        text = ("%s: Program crashed with signal 11\nEngine version: x\n[0] 1a2b (main+1a) - handle_crash(int)\n"
+                "[1] 1a2c (main+1b) - f\n-- END OF C++ BACKTRACE --\n")
+        for name, code, killed in (("handle_crash", -11, None), ("handle_crash", -6, None), ("handle_crash", 134, None),
+                                   ("CrashHandlerException", 0xC0000005, None), ("handle_crash", -9, "hang")):
+            with self.subTest(code=code, killed=killed):
+                line = (text % name).split("\n")[0]
+                self.assertEqual(self.findings(text % name, code, killed), [("crash", line)])
+        self.assertEqual([k for k, _m in self.findings("", -11)], ["crash"])  # no text at all
+        # words of the game itself do not hide how it really ended
+        self.assertEqual(self.findings("Program crashed last time\n", 3)[-1][0], "exit code")
+        self.assertEqual(self.findings("Program crashed last time\n", -9, "hang")[-1][0], "hang")
+
     def test_what_a_game_prints_is_not_a_load_failure(self):
         run = cli.Run()
         run.t0 -= 5

@@ -108,7 +108,10 @@ class PlayTests(unittest.TestCase):
     def check(self, name):
         code, rep = self.play(name, EXAMPLES / name)
         self.assertEqual(code, 1)
-        self.assertIn(FAULTS[name][0], [f["type"] for f in rep["findings"]])
+        kinds = [f["type"] for f in rep["findings"]]
+        self.assertIn(FAULTS[name][0], kinds)
+        if FAULTS[name][0] == "crash":
+            self.assertEqual(len(kinds), 1, rep["findings"])
         with tempfile.TemporaryDirectory() as d:
             copy = Path(d) / name
             shutil.copytree(EXAMPLES / name, copy)

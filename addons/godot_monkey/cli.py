@@ -29,6 +29,9 @@ GLUED_ERROR_RE = re.compile(r"(USER )?(SCRIPT|SHADER) ERROR: ")
 OTHER_HEAD_RE = re.compile(r"WARNING: |(?<!SCRIPT )(?<!SHADER )ERROR: ")
 AT_RE = re.compile(r"( +)at: ")
 CRASH_RE = re.compile(r"handle_crash|Program crashed|CrashHandlerException")
+# The one line Godot's own crash handler starts with. The numbered lines after it are the stack.
+DEATH_RE = re.compile(r"(handle_crash|CrashHandlerException): Program crashed")
+FRAME_RE = re.compile(r"\s*\[\d+\] ")
 
 
 def named_godot(explicit=None):
@@ -463,7 +466,7 @@ def analyse(run, returncode, killed, proj, args, window):
             if m:
                 steps = int(m.group(1))
                 stuck_ms = max(stuck_ms, int(m.group(2)))
-        elif ERROR_RE.match(text) or CRASH_RE.search(text):
+        elif ERROR_RE.match(text) or CRASH_RE.search(text) and not FRAME_RE.match(text):
             msg = text
             j = i + 1
             while j < len(lines) and lines[j][1].startswith("   "):
@@ -478,10 +481,9 @@ def analyse(run, returncode, killed, proj, args, window):
             continue
         i += 1
 
-    # one death, one finding: the log already says why the process died
-    crashed = any(CRASH_RE.search(clean_text(x[1], proj, saves)) for x in lines)
-
-    if killed == "hang":
+    if any(DEATH_RE.search(x) for _t, x in lines) and killed != "script did not load":
+        pass  # one death, one finding: the log already says why the process died, froze or ended with a code
+    elif killed == "hang":
         add("hang", "No frame for more than %s seconds. The game was stopped." % args.hang,
             lines[-1][0] if lines else 0, step, last_input)
     elif killed == "script did not load":
@@ -491,9 +493,9 @@ def analyse(run, returncode, killed, proj, args, window):
             "a higher --startup." % args.startup, 0, step, last_input)
     elif killed in ("time limit", "slow exit"):
         add("could not finish", "Run stopped by the time limit (%s)." % killed, 0, step, last_input)
-    elif returncode is not None and returncode < 0 and not killed and not crashed:
+    elif returncode is not None and returncode < 0 and not killed:
         add("crash", "The game process died with signal %d." % -returncode, 0, step, last_input)
-    elif returncode is not None and returncode >= 0xC0000000 and not killed and not crashed:  # Windows has no signals
+    elif returncode is not None and returncode >= 0xC0000000 and not killed:  # Windows has no signals
         add("crash", "The game process died with Windows error 0x%08X." % returncode, 0, step, last_input)
     elif returncode not in (0, None) and not killed:
         add("exit code", "The game exited with code %d." % returncode, 0, step, last_input)
