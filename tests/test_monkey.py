@@ -219,6 +219,16 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(self.findings("Program crashed last time\n", 3)[-1][0], "exit code")
         self.assertEqual(self.findings("Program crashed last time\n", -9, "hang")[-1][0], "hang")
 
+    def test_one_crash_is_one_finding_with_other_crash_words_around_it(self):
+        real = "handle_crash: Program crashed with signal 11"
+        text = "%s" + real + "\nEngine version: x\nDumping the backtrace. %s\n[0] 1a2b (main+1a) - f\n%s"
+        for parts in (("", "Program crashed. Send this to us", ""), ("", "handle_crash", ""),
+                      ("", real, ""), ("", "Sorry!\nProgram crashed. Send this to us", ""),
+                      ("", "x", "saving after: Program crashed\n"), ("last time: Program crashed\n", "x", "")):
+            for code, killed in ((-11, None), (134, None), (-9, "hang")):
+                with self.subTest(parts=parts, code=code, killed=killed):
+                    self.assertEqual(self.findings(text % parts, code, killed), [("crash", real)])
+
     def test_crash_words_in_a_games_own_text_do_not_hide_how_it_ended(self):
         words = "handle_crash: Program crashed with signal 11"
         for text in ("[12] %s\n", "MONKEY_INPUT 1 button 0 | B \"%s\"\n", "old log: %s\n",

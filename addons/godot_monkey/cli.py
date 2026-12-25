@@ -448,10 +448,13 @@ def analyse(run, returncode, killed, proj, args, window):
     sig = None
     lines = run.lines
     clean = cleaner(proj, save_parents(lines))
+    dead = any(DEATH_RE.match(x) for _t, x in lines)
     i = 0
     while i < len(lines):
         t, text = lines[i]
         text = clean(text)
+        # next to Godot's own crash line, other crash words are the game's text or its own crash message
+        crash = DEATH_RE.match(text) if dead else CRASH_RE.search(text) and not FRAME_RE.match(text)
         if re.match(r"MONKEY_INPUT \d+\b", text):  # a killed game can leave half a line
             parts = text.split(" ", 2)
             step = int(parts[1])
@@ -472,7 +475,7 @@ def analyse(run, returncode, killed, proj, args, window):
             if m:
                 steps = int(m.group(1))
                 stuck_ms = max(stuck_ms, int(m.group(2)))
-        elif ERROR_RE.match(text) or CRASH_RE.search(text) and not FRAME_RE.match(text):
+        elif ERROR_RE.match(text) or crash:
             msg = text
             j = i + 1
             while j < len(lines) and lines[j][1].startswith("   "):
@@ -480,14 +483,14 @@ def analyse(run, returncode, killed, proj, args, window):
                 if AUTOLOAD_DIR not in extra:  # hide the monkey's own stack frames
                     msg += "\n" + extra
                 j += 1
-            kind = "crash" if CRASH_RE.search(text) else (
+            kind = "crash" if crash else (
                 "script error" if "SCRIPT ERROR" in text else "engine error")
             add(kind, msg, t, step, last_input)
             i = j
             continue
         i += 1
 
-    if any(DEATH_RE.search(x) for _t, x in lines) and killed != "script did not load":
+    if dead and killed != "script did not load":
         pass  # one death, one finding: the log already says why the process died, froze or ended with a code
     elif killed == "hang":
         add("hang", "No frame for more than %s seconds. The game was stopped." % args.hang,
