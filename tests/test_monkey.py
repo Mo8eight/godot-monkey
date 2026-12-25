@@ -219,6 +219,17 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(self.findings("Program crashed last time\n", 3)[-1][0], "exit code")
         self.assertEqual(self.findings("Program crashed last time\n", -9, "hang")[-1][0], "hang")
 
+    def test_crash_words_in_a_games_own_text_do_not_hide_how_it_ended(self):
+        words = "handle_crash: Program crashed with signal 11"
+        for text in ("[12] %s\n", "MONKEY_INPUT 1 button 0 | B \"%s\"\n", "old log: %s\n",
+                     "ERROR: upload failed\n   %s\n", "ERROR: %s\n   at: push_error (core/v.cpp:1)\n"):
+            for code, killed, kind in ((-9, "hang", "hang"), (3, None, "exit code"), (-9, "startup", "could not finish"),
+                                       (-11, None, "crash")):
+                with self.subTest(text=text, code=code, killed=killed):
+                    last = self.findings(text % words, code, killed)[-1:]
+                    self.assertEqual([k for k, _m in last], [kind])
+                    self.assertNotIn(words, last[0][1])
+
     def test_what_a_game_prints_is_not_a_load_failure(self):
         run = cli.Run()
         run.t0 -= 5

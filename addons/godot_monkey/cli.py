@@ -30,8 +30,8 @@ GLUED_ERROR_RE = re.compile(r"(USER )?(SCRIPT|SHADER) ERROR: ")
 OTHER_HEAD_RE = re.compile(r"WARNING: |(?<!SCRIPT )(?<!SHADER )ERROR: ")
 AT_RE = re.compile(r"( +)at: ")
 CRASH_RE = re.compile(r"handle_crash|Program crashed|CrashHandlerException")
-# The one line Godot's own crash handler starts with. The numbered lines after it are the stack.
-DEATH_RE = re.compile(r"(handle_crash|CrashHandlerException): Program crashed")
+# The one line Godot's own crash handler starts with, never behind other text. The numbered lines after it are the stack.
+DEATH_RE = re.compile(r"^(handle_crash|CrashHandlerException): Program crashed")
 FRAME_RE = re.compile(r"\s*\[\d+\] ")
 
 
