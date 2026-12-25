@@ -249,6 +249,12 @@ class UnitTests(unittest.TestCase):
         proc.poll.side_effect = [None, 0]
         self.assertIsNone(cli.watch(proc, run, cli.build_parser().parse_args(["x"])))
 
+    def test_the_load_finding_does_not_blame_a_script_for_a_push_error(self):
+        kind, message = self.findings("ERROR: Cannot load cloud save\n   at: push_error (core/v.cpp:1)\n", -9,
+                                      "script did not load")[-1]
+        self.assertEqual(kind, "script load failure")
+        self.assertIn("or the game's own push_error()", message)
+
     def test_stuck_screen_only_with_pixels(self):
         args = cli.build_parser().parse_args(["x", "--stuck", "5"])
         for sig, expect in (("pixels", True), ("tree", False)):

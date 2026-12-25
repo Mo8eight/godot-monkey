@@ -45,7 +45,7 @@ This is from a real run of the demo game, made with an earlier version of the to
 | --- | --- | --- |
 | script error | A GDScript error while the game ran. | The `at:` line. |
 | engine error | An error line from Godot, a shader error, or your own `push_error()`. It is not always a fault in your code. | The message and its `at:` line. |
-| script load failure | A script or resource did not load. The tool stopped the run about 3 seconds later. | Usually another finding in the same report names the file. |
+| script load failure | An error line is about loading. Either a script or resource did not load, or your own `push_error()` has words like "Cannot load". The tool stopped the run about 3 seconds later. | Usually another finding in the same report names the file. |
 | hang | The game was playing, then no frame for more than 5 seconds (`--hang`). Either an endless loop, or loading that blocks the game that long. | The last input. If the game was only loading, use a higher `--hang`. |
 | crash | The game process died, or Godot's crash handler spoke up. | The end of `godot.log`. |
 | exit code | The game ended by itself with an exit code other than 0. | Your calls to `get_tree().quit()`. |

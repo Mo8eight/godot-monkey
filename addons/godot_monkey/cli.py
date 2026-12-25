@@ -496,7 +496,8 @@ def analyse(run, returncode, killed, proj, args, window):
         add("hang", "No frame for more than %s seconds. The game was stopped." % args.hang,
             lines[-1][0] if lines else 0, step, last_input)
     elif killed == "script did not load":
-        add("script load failure", "A script failed to load. The run was stopped early.", 0, step, last_input)
+        add("script load failure", "An error line is about loading: a script or resource that did not load, "
+            "or the game's own push_error(). The run was stopped early.", 0, step, last_input)
     elif killed == "startup":
         add("could not finish", "No first frame within %s seconds. The game froze while loading, or it needs "
             "a higher --startup." % args.startup, 0, step, last_input)
