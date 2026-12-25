@@ -23,7 +23,11 @@ ERROR_RE = re.compile(
 )
 LOAD_FAIL_RE = re.compile(r"Failed to load script|Parse Error|Cannot load|Failed loading resource")
 # A game that prints without a line end (printraw) leaves its text in front of the next line.
-GLUED_RE = re.compile(r"MONKEY_(START|BEAT|INPUT|END) |(USER )?SCRIPT ERROR: |SHADER ERROR: ")
+GLUED_RE = re.compile(r"MONKEY_(START|BEAT|INPUT|END) ")
+# The same words can be the game's own text, so an error only counts once Godot's "at:" line follows it.
+GLUED_ERROR_RE = re.compile(r"(USER )?(SCRIPT|SHADER) ERROR: ")
+OTHER_HEAD_RE = re.compile(r"WARNING: |(?<!SCRIPT )(?<!SHADER )ERROR: ")
+AT_RE = re.compile(r"( +)at: ")
 CRASH_RE = re.compile(r"handle_crash|Program crashed|CrashHandlerException")
 
 
@@ -259,6 +263,31 @@ class Run:
         self.started = False
         self.ended = False
         self.outlived = False  # a program the game started still holds its output
+        self.maybe = None  # (index in lines, column, other) of an error that may be glued to a game's text
+        self.other = False  # a warning or engine error is still waiting for its "at:" line
+
+    def split_error(self, text):
+        """Cut a real error off the game's text in front of it. Called with every new line, before it is kept."""
+        at = AT_RE.match(text)
+        if at and self.maybe:
+            i, col, other = self.maybe
+            # Godot indents "at:" by 10 for these errors, by 5 for a warning and by 3 for an engine error.
+            # Into a pipe on Windows it is always 3: then a warning or engine error owns the line.
+            if len(at.group(1)) == 10 or len(at.group(1)) == 3 and not other:
+                t, line = self.lines[i]
+                self.lines[i:i + 1] = [(t, line[:col]), (t, line[col:])]
+        if at or text.startswith("MONKEY_"):
+            self.maybe, self.other = None, False
+        elif ERROR_RE.match(text):
+            self.maybe, self.other = None, True
+        else:  # a message may take several lines, so remember what was seen until the "at:" line
+            errors = list(GLUED_ERROR_RE.finditer(text))
+            head = bool(OTHER_HEAD_RE.search(text))
+            self.other = self.other or head
+            if errors:
+                self.maybe = len(self.lines), errors[-1].start(), self.other
+            elif head:
+                self.maybe = None
 
     def feed(self, stream):
         for raw in iter(stream.readline, ""):
@@ -269,6 +298,7 @@ class Run:
                 if glued and glued.start():
                     self.lines.append((now - self.t0, text[:glued.start()]))
                     text = text[glued.start():]
+                self.split_error(text)
                 self.lines.append((now - self.t0, text))
                 if text.startswith("MONKEY_START"):
                     self.started = True

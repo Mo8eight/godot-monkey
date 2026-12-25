@@ -154,12 +154,43 @@ class UnitTests(unittest.TestCase):
         run = cli.Run()
         run.feed(io.StringIO("Loading..MONKEY_START seed=1 display=headless signature=tree\n"
                              "MONKEY_INPUT 1 press \"SCRIPT ERROR: no\"\n"
-                             "50%SCRIPT ERROR: x\n   at: f (res://a.gd:1)\n.USER SCRIPT ERROR: y\n"
+                             "50%SCRIPT ERROR: x\n          at: f (res://a.gd:1)\n"
+                             ".USER SCRIPT ERROR: y\n   at: f (res://a.gd:2)\n"
                              "..MONKEY_END steps=1 stuck_ms=0\n"))
         self.assertEqual((run.started, run.ended), (True, True))
         res = cli.analyse(run, 0, None, "/tmp/none", cli.build_parser().parse_args(["x"]), False)
         self.assertEqual([f["message"].split("\n")[0] for f in res["findings"]],
                          ["SCRIPT ERROR: x", "USER SCRIPT ERROR: y"])
+
+    def findings(self, output, code=0, killed=None):
+        run = cli.Run()
+        run.feed(io.StringIO("MONKEY_START seed=1 display=headless signature=tree\n" + output +
+                             ("" if code or killed else "MONKEY_END steps=1 stuck_ms=0\n")))
+        res = cli.analyse(run, code, killed, "/tmp/none", cli.build_parser().parse_args(["x"]), False)
+        return [(f["type"], f["message"].split("\n")[0]) for f in res["findings"]]
+
+    def test_error_words_inside_a_games_own_text_are_not_an_error(self):
+        for words in ("SCRIPT ERROR: ", "USER SCRIPT ERROR: ", "SHADER ERROR: "):
+            for healthy in ("[console] filter: %shidden\n",
+                            "filter: %shidden\nWARNING: x\n     at: push_warning (core/v.cpp:1)\n",
+                            "WARNING: old log had %sx\n     at: push_warning (core/v.cpp:1)\n",
+                            "WARNING: old log had %sx\n   at: push_warning (core/v.cpp:1)\n",
+                            "50%%WARNING: old log had %sx\n     at: push_warning (core/v.cpp:1)\n",
+                            "50%%WARNING: old log had %sx\n   at: push_warning (core/v.cpp:1)\n",
+                            "filter: %shid WARNING: x\n   at: push_warning (core/v.cpp:1)\n",
+                            "WARNING: two lines\nwith %sx\n     at: push_warning (core/v.cpp:1)\n",
+                            "WARNING: two lines\nwith %sx\n   at: push_warning (core/v.cpp:1)\n",
+                            "filter: %shidden\n50%%WARNING: x\n   at: push_warning (core/v.cpp:1)\n"):
+                with self.subTest(text=healthy % words):
+                    self.assertEqual(self.findings(healthy % words), [])
+
+    def test_a_real_error_after_a_games_text_is_found(self):
+        at = "\n          at: f (res://a.gd:1)\n"
+        for before in ("50%", "WARNING: low battery ", "filter: SCRIPT ERROR: no ", "filter: SCRIPT ERROR: no\n50%"):
+            for message in ("x", "two\nlines"):
+                with self.subTest(before=before, message=message):
+                    found = self.findings(before + "SCRIPT ERROR: " + message + at)
+                    self.assertEqual(found, [("script error", "SCRIPT ERROR: " + message.split("\n")[0])])
 
     def test_what_a_game_prints_is_not_a_load_failure(self):
         run = cli.Run()
